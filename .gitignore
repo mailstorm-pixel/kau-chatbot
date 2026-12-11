@@ -229,3 +229,4 @@ data/*.db-*
 .DS_Store
 data/usage.jsonl
 .env.tmp
+data/ocr_cache/

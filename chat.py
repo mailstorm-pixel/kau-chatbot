@@ -125,7 +125,8 @@ def answer(question: str, history=None, today: date = None) -> dict:
         msgs.append({"role": "user", "content":
                      f"오늘 날짜: {today.isoformat()}\n\n[공지]\n{docs}\n\n[질문]\n{question}"})
         resp = _client().messages.create(
-            model=MODEL, max_tokens=1500, system=SYSTEM, messages=msgs,
+            model=MODEL, system=SYSTEM, messages=msgs,
+            max_tokens=4000,  # 생각 + 답 글자를 합친 한도. 1500이면 답이 중간에 잘렸다
             output_config={"effort": "low"},  # 단순 요약이라 생각은 짧게 (비용·속도 절약)
         )
         text = "".join(b.text for b in resp.content if b.type == "text").strip()

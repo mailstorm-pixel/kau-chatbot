@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# kau-chatbot
+data/*.db
+data/*.db-*
+*.log
+.DS_Store

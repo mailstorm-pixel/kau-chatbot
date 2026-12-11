@@ -227,3 +227,5 @@ data/*.db
 data/*.db-*
 *.log
 .DS_Store
+data/usage.jsonl
+.env.tmp

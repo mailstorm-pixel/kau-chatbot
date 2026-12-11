@@ -1,0 +1,168 @@
+# -*- coding: utf-8 -*-
+"""질문 -> 공지 검색 -> AI(Claude Haiku)가 공지 내용만으로 답 -> 원문 링크를 붙여 돌려준다.
+
+규칙
+- 답은 찾은 공지 글에서만 한다. 원문 주소는 AI가 아니라 이 코드가 붙인다 (주소를 지어낼 수 없게).
+- 본문이 비어 있는 그림 공지는 AI에게 제목·날짜만 보여 주고, 화면에는
+  '그림 공지예요, 원문을 확인하세요' 카드로 링크를 보여 준다.
+- 쓸 만한 글 공지가 하나도 없으면 AI를 부르지 않는다 (비용 0원).
+- 부를 때마다 토큰(AI가 읽고 쓴 글자 양)과 비용을 data/usage.jsonl 에 한 줄씩 남긴다.
+"""
+import json
+import os
+import re
+import time
+from datetime import date, datetime
+
+from search import get_searcher
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+USAGE_LOG = os.path.join(ROOT, "data", "usage.jsonl")
+
+MODEL = "claude-haiku-5-5"
+# 1백만 토큰당 달러 (claude-haiku-5-5, 질문 하나가 10만 토큰보다 작을 때 기준)
+PRICE_IN, PRICE_OUT = 0.10, 0.50
+USD_KRW = 1450  # 원화 환산용 어림값 (정확한 값 아님)
+
+MAX_TEXT_DOCS = 5      # AI에게 보여 줄 글 공지 수
+MAX_DOC_CHARS = 2500   # 공지 하나에서 보여 줄 최대 글자 수 (아주 긴 글만 뒤를 줄임)
+MAX_IMAGE_CARDS = 3
+
+SYSTEM = """당신은 한국항공대학교 공지사항 안내 도우미입니다.
+규칙:
+- 아래 [공지] 목록에 적힌 내용만 근거로 답합니다. 목록에 없는 날짜·장소·금액·방법은 절대 지어내지 않습니다.
+- 답 속 문장마다 근거가 된 공지 번호를 [1] 처럼 붙입니다.
+- 같은 주제의 공지가 여러 해에 걸쳐 있으면 가장 최근 공지를 기준으로 답하고, 몇 학년도·학기 공지인지 밝힙니다.
+- '그림 공지'라고 표시된 공지는 내용을 모릅니다. 그 공지가 질문에 가장 맞고 최신이면, 예전 글 공지의 날짜를 지금 일정처럼 말하지 말고 "자세한 내용은 그림 공지 원문을 확인하세요"라고 안내합니다.
+- 오늘 날짜를 보고 기간이 이미 지났는지, 진행 중인지 알려 줍니다.
+- 목록에서 답을 찾을 수 없으면 "공지에서 찾지 못했어요"라고 솔직히 말하고, 해당 부서에 문의하도록 안내합니다.
+- 짧고 친절한 해요체로, 핵심(기간·대상·방법)을 먼저 3~6줄 이내로 답합니다. 링크 주소는 쓰지 않습니다(화면이 따로 붙입니다)."""
+
+
+def _client():
+    from anthropic import Anthropic  # 키가 없을 때도 검색은 되도록 여기서 불러온다
+    load_env()
+    # 키는 환경 변수 ANTHROPIC_API_KEY(.env)에서 읽는다. 다른 프로그램이 정해 둔 우회 주소는 쓰지 않는다.
+    return Anthropic(base_url="https://api.anthropic.com")
+
+
+def load_env():
+    """프로젝트 폴더의 .env 파일(키 보관용, GitHub 에는 안 올라감)을 읽어 환경 변수로 넣는다."""
+    path = os.path.join(ROOT, ".env")
+    if not os.path.exists(path):
+        return
+    for line in open(path, encoding="utf-8"):
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+def has_key() -> bool:
+    load_env()
+    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+
+
+def _source(h, n=None):
+    return {"n": n, "title": h["title"], "url": h["url"], "date": h["posted_at"],
+            "board": h["board"], "department": h["department"], "kind": h["kind"]}
+
+
+def _doc_block(n, h):
+    head = f"[{n}] ({h['board']}, {h['posted_at']}, {h['department'] or '부서 미상'}) {h['title']}"
+    if h["kind"] != "text":
+        return head + "\n(그림 공지: 본문 글이 없어 내용을 알 수 없음)"
+    text = (h["body"] or "").strip()
+    if h["ocr"]:
+        text += "\n[그림 속 글자]\n" + h["ocr"].strip()
+    if len(text) > MAX_DOC_CHARS:
+        text = text[:MAX_DOC_CHARS] + " …(이하 생략, 원문 참고)"
+    if h["attachments"]:
+        text += "\n첨부: " + ", ".join(a.get("name", "") for a in h["attachments"])
+    return head + "\n" + text
+
+
+def _search_query(question, history):
+    """'그거 마감 언제야?' 처럼 짧은 이어 묻기는 바로 앞 질문을 붙여서 찾는다."""
+    prev = [m["content"] for m in (history or []) if m.get("role") == "user"]
+    if prev and len(re.sub(r"\s", "", question)) <= 12:
+        return prev[-1] + " " + question
+    return question
+
+
+def answer(question: str, history=None, today: date = None) -> dict:
+    t0 = time.time()
+    today = today or date.today()
+    question = (question or "").strip()[:500]
+    hits = get_searcher().search(_search_query(question, history), k=8, today=today)
+
+    text_hits = [h for h in hits if h["kind"] == "text"][:MAX_TEXT_DOCS]
+    # 그림 공지는 글 공지보다 순위가 높거나 비슷할 때만 카드로 보여 준다
+    cut = hits.index(text_hits[-1]) if text_hits else len(hits)
+    image_hits = [h for h in hits[:max(cut + 1, 3)] if h["kind"] != "text"][:MAX_IMAGE_CARDS]
+
+    result = {"question": question, "answer": "", "sources": [],
+              "image_notices": [_source(h) for h in image_hits],
+              "usage": None, "seconds": 0}
+
+    if not hits:
+        result["answer"] = "관련된 공지를 찾지 못했어요. 다른 말로 다시 물어봐 주시거나 해당 부서에 문의해 주세요."
+    elif not text_hits:
+        result["answer"] = "관련 공지가 그림(포스터)으로만 올라와 있어서 내용을 읽을 수 없어요. 그림 공지예요, 아래 원문을 확인하세요."
+    elif not has_key():
+        result["answer"] = "(AI 키가 아직 설정되지 않아 검색 결과만 보여 드려요.)"
+        result["sources"] = [_source(h, i + 1) for i, h in enumerate(text_hits)]
+    else:
+        # AI에게 보여 줄 목록: 글 공지 + 그림 공지(제목만), 점수순
+        shown = [h for h in hits if h in text_hits or h in image_hits]
+        docs = "\n\n".join(_doc_block(i + 1, h) for i, h in enumerate(shown))
+        msgs = []
+        for m in (history or [])[-4:]:  # 앞 대화는 최근 2번 주고받은 것만
+            if m.get("role") in ("user", "assistant") and m.get("content"):
+                msgs.append({"role": m["role"], "content": str(m["content"])[:1000]})
+        while msgs and msgs[0]["role"] != "user":
+            msgs.pop(0)
+        msgs.append({"role": "user", "content":
+                     f"오늘 날짜: {today.isoformat()}\n\n[공지]\n{docs}\n\n[질문]\n{question}"})
+        resp = _client().messages.create(
+            model=MODEL, max_tokens=1500, system=SYSTEM, messages=msgs,
+            output_config={"effort": "low"},  # 단순 요약이라 생각은 짧게 (비용·속도 절약)
+        )
+        text = "".join(b.text for b in resp.content if b.type == "text").strip()
+        if resp.stop_reason == "refusal" or not text:
+            text = "답을 만들지 못했어요. 아래 공지 원문을 확인해 주세요."
+        result["answer"] = text
+        cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text) if 0 < int(n) <= len(shown)})
+        if not cited:  # 번호를 안 붙였으면 가장 관련 높은 공지들을 보여 준다
+            cited = [i + 1 for i, h in enumerate(shown) if h["kind"] == "text"][:3]
+        result["sources"] = [_source(shown[n - 1], n) for n in cited]
+        # 근거로 쓴 그림 공지는 카드에서 빼지 않는다 (원문 확인 안내 유지)
+        u = resp.usage
+        cost = (u.input_tokens * PRICE_IN + u.output_tokens * PRICE_OUT) / 1e6
+        result["usage"] = {"input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
+                           "cost_usd": round(cost, 6), "cost_krw": round(cost * USD_KRW, 2)}
+    result["seconds"] = round(time.time() - t0, 2)
+    _log(result)
+    return result
+
+
+def _log(r):
+    os.makedirs(os.path.dirname(USAGE_LOG), exist_ok=True)
+    row = {"time": datetime.now().isoformat(timespec="seconds"), "question": r["question"],
+           "model": MODEL if r["usage"] else None, "seconds": r["seconds"],
+           "n_sources": len(r["sources"]), "n_images": len(r["image_notices"])}
+    if r["usage"]:
+        row.update(r["usage"])
+    with open(USAGE_LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+if __name__ == "__main__":
+    import sys
+    r = answer(" ".join(sys.argv[1:]) or "기말 강의평가 언제까지야?")
+    print(r["answer"])
+    for s in r["sources"]:
+        print(f"  [{s['n']}] {s['date']} {s['title']}\n      {s['url']}")
+    for s in r["image_notices"]:
+        print(f"  [그림 공지] {s['date']} {s['title']}\n      {s['url']}")
+    print("사용량:", r["usage"], f"{r['seconds']}초")

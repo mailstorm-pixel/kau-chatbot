@@ -69,14 +69,17 @@ def show_samples(store, k=3):
         log(f"게시일: {r['posted_at']} | 부서: {r['department']}")
         log(f"원문: {r['url']}")
         log(f"첨부({len(files)}): " + ", ".join(f["name"] for f in files))
+        imgs = json.loads(r["images"] or "[]")
+        if imgs:
+            log(f"본문 그림({len(imgs)}): " + ", ".join(i["alt"] or i["url"] for i in imgs[:3]))
         log(f"수집 시각: {r['collected_at']} | 해시: {r['content_hash'][:12]}…")
         log(f"본문({len(body)}자): {body[:200].replace(chr(10), ' / ')}{'…' if len(body) > 200 else ''}")
 
 
 def report(store):
-    log("\n게시판 | 글 수 | 제목 빈 글 | 본문 빈 글 | 게시일 범위")
+    log("\n게시판 | 글 수 | 제목 빈 글 | 본문 빈 글(그 중 그림만 있는 글) | 게시일 범위")
     for s in store.stats():
-        log(f"{s['board']} | {s['n']} | {s['no_title']} | {s['no_body']} | {s['first']} ~ {s['last']}")
+        log(f"{s['board']} | {s['n']} | {s['no_title']} | {s['no_body']}({s['img_only']}) | {s['first']} ~ {s['last']}")
 
 
 def main():

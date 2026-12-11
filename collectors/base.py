@@ -40,6 +40,7 @@ class Notice:
     department: str       # 작성 부서 (없으면 빈 칸)
     body: str             # 본문 텍스트
     attachments: List[dict] = field(default_factory=list)  # [{"name":..., "url":...}]
+    images: List[dict] = field(default_factory=list)       # 본문 속 그림 [{"alt":..., "url":...}]
     url: str = ""
     collected_at: str = ""
     content_hash: str = ""
@@ -48,17 +49,18 @@ class Notice:
     def finalize(self):
         """수집 시각과 해시값을 채운다."""
         self.collected_at = datetime.now(KST).isoformat(timespec="seconds")
-        self.content_hash = make_hash(self.title, self.body, self.attachments)
+        self.content_hash = make_hash(self.title, self.body, self.attachments, self.images)
         return self
 
     def to_dict(self):
         return asdict(self)
 
 
-def make_hash(title: str, body: str, attachments: List[dict]) -> str:
-    """제목+본문+첨부 이름으로 지문(해시)을 만든다. 글이 고쳐지면 값이 바뀐다."""
+def make_hash(title: str, body: str, attachments: List[dict], images: List[dict] = ()) -> str:
+    """제목+본문+첨부 이름+본문 그림 주소로 지문(해시)을 만든다. 글이 고쳐지면 값이 바뀐다."""
     names = "|".join(a.get("name", "") for a in attachments)
-    raw = "\n".join([title.strip(), body.strip(), names])
+    pics = "|".join(i.get("url", "") for i in images)
+    raw = "\n".join([title.strip(), body.strip(), names, pics])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

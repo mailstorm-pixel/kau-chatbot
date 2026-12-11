@@ -18,14 +18,23 @@ warnings.filterwarnings("ignore")  # 맥 기본 파이썬의 SSL 경고 숨김
 BASE = "https://kau.ac.kr/kaulife/"
 
 
+BLOCK_TAGS = ["p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "blockquote"]
+
+
 def clean_text(node) -> str:
-    """HTML 본문을 읽기 좋은 글자로 바꾼다 (줄바꿈 유지, 빈 줄 정리)."""
+    """HTML 본문을 읽기 좋은 글자로 바꾼다.
+    문단(p, div, 표의 줄 등) 끝에서만 줄을 바꾸고, 글자 꾸밈(span, b 등)은 이어 붙인다.
+    표의 칸 사이에는 ' | ' 를 넣는다."""
     if node is None:
         return ""
     for br in node.find_all("br"):
         br.replace_with("\n")
-    text = node.get_text("\n")
-    lines = [re.sub(r"[ \t ​]+", " ", ln).strip() for ln in text.split("\n")]
+    for td in node.find_all(["td", "th"]):
+        td.append(" | ")
+    for tag in node.find_all(BLOCK_TAGS):
+        tag.append("\n")
+    text = node.get_text("")
+    lines = [re.sub(r"[ \t\u00a0\u200b\ufeff]+", " ", ln).strip(" |") .strip() for ln in text.split("\n")]
     out, blank = [], False
     for ln in lines:
         if ln:
@@ -35,6 +44,16 @@ def clean_text(node) -> str:
             out.append("")
             blank = True
     return "\n".join(out).strip()
+
+
+def body_images(node, page_url):
+    """본문 속 그림(포스터 등). 글 없이 그림만 있는 공지가 많아 주소와 설명(alt)을 남긴다."""
+    if node is None:
+        return []
+    out = []
+    for img in node.find_all("img", src=True):
+        out.append({"alt": (img.get("alt") or "").strip(), "url": urljoin(page_url, img["src"])})
+    return out
 
 
 class KauBoardCollector(BaseCollector):
@@ -103,9 +122,11 @@ class KauBoardCollector(BaseCollector):
             for a in head.select("li.attatch a[href]"):  # 사이트 철자가 attatch
                 name = a.get("download") or a.get_text(strip=True)
                 files.append({"name": name, "url": urljoin(item.url, a["href"])})
-        body = clean_text(soup.select_one(".view_conts"))
+        conts = soup.select_one(".view_conts")
+        images = body_images(conts, item.url)
+        body = clean_text(conts)
         return Notice(
             source=self.source, board=self.board, post_id=item.post_id,
             title=title, posted_at=date, department=dept, body=body,
-            attachments=files, url=item.url, pinned=item.pinned,
+            attachments=files, images=images, url=item.url, pinned=item.pinned,
         )

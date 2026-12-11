@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS notices (
     department   TEXT,            -- 작성 부서
     body         TEXT,            -- 본문 텍스트
     attachments  TEXT,            -- 첨부 [{"name","url"}] (JSON 글자)
+    images       TEXT,            -- 본문 속 그림 [{"alt","url"}] (JSON 글자)
     url          TEXT,            -- 원문 주소
     collected_at TEXT,            -- 수집 시각
     content_hash TEXT,            -- 제목+본문+첨부 이름의 지문
@@ -56,6 +57,7 @@ class SQLiteStore:
             self.db.commit()
             return "same"
         row = dict(n, attachments=json.dumps(n["attachments"], ensure_ascii=False),
+                   images=json.dumps(n.get("images", []), ensure_ascii=False),
                    pinned=int(n["pinned"]),
                    updated_at=n["collected_at"] if old else None)
         cols = list(row.keys())
@@ -69,6 +71,7 @@ class SQLiteStore:
         q = """SELECT board, COUNT(*) AS n,
                       SUM(CASE WHEN TRIM(COALESCE(title,''))='' THEN 1 ELSE 0 END) AS no_title,
                       SUM(CASE WHEN TRIM(COALESCE(body,''))='' THEN 1 ELSE 0 END) AS no_body,
+                      SUM(CASE WHEN TRIM(COALESCE(body,''))='' AND images!='[]' THEN 1 ELSE 0 END) AS img_only,
                       MIN(posted_at) AS first, MAX(posted_at) AS last
                FROM notices GROUP BY source, board ORDER BY board"""
         return [dict(r) for r in self.db.execute(q)]

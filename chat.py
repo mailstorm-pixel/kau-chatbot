@@ -55,7 +55,7 @@ def load_env():
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+            os.environ[k.strip()] = v.strip().strip('"').strip("'")  # 키를 바꾸면 서버를 다시 켜지 않아도 반영
 
 
 def has_key() -> bool:

@@ -2,3 +2,5 @@ requests
 beautifulsoup4
 anthropic<1
 pillow
+pypdf
+olefile

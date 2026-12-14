@@ -14,6 +14,7 @@ import re
 import time
 from datetime import date, datetime
 
+from dates import describe, open_intent
 from search import get_searcher
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -27,6 +28,9 @@ USD_KRW = 1450  # 원화 환산용 어림값 (정확한 값 아님)
 MAX_TEXT_DOCS = 5      # AI에게 보여 줄 글 공지 수
 MAX_DOC_CHARS = 5000   # 공지 하나에서 보여 줄 최대 글자 수 (아주 긴 글만 뒤를 줄임. 그림 공지는 글자가 길어 넉넉히)
 MAX_IMAGE_CARDS = 3
+# '지금 신청 가능한 것' 같은 목록 질문: 공지를 더 많이, 대신 공지마다 짧게 보여 준다 (비용 비슷하게)
+LIST_TEXT_DOCS = 8
+LIST_DOC_CHARS = 1800
 
 SYSTEM = """당신은 한국항공대학교 공지사항 안내 도우미입니다.
 규칙:
@@ -35,7 +39,10 @@ SYSTEM = """당신은 한국항공대학교 공지사항 안내 도우미입니�
 - 같은 주제의 공지가 여러 해에 걸쳐 있으면 가장 최근 공지를 기준으로 답하고, 몇 학년도·학기 공지인지 밝힙니다.
 - '그림 공지'라고 표시된 공지는 내용을 모릅니다. 그 공지가 질문에 가장 맞고 최신이면, 예전 글 공지의 날짜를 지금 일정처럼 말하지 말고 "자세한 내용은 그림 공지 원문을 확인하세요"라고 안내합니다.
 - '[첨부파일 글자]'는 공지에 붙은 파일에서 뽑은 글이에요. 빈칸 신청서 양식일 수 있으니 양식의 빈칸·예시 값을 사실처럼 말하지 않습니다.
-- 오늘 날짜를 보고 기간이 이미 지났는지, 진행 중인지 알려 줍니다.
+- 오늘 날짜를 보고 기간이 이미 지났는지, 진행 중인지, 시작 전인지 알려 줍니다. 기간이 지났더라도 질문이 묻는 방법·조건·금액·비율은 빠뜨리지 말고 알려 줍니다.
+- 공지 머리의 '신청 기간(자동 추정)'은 프로그램이 본문에서 뽑은 추정치입니다. 본문 날짜와 다르면 본문을 따릅니다. 제목에 '마감'이 적힌 공지는 마감된 것으로 안내합니다.
+- "지금 신청 가능한 것", "마감 임박한 것"처럼 여러 공지를 묻는 질문이면: 오늘 기준 진행 중인 것만 마감이 빠른 순으로 한 줄씩(이름 · 마감일 · 대상) 나열합니다. 곧 시작하는 것은 따로 짧게 덧붙이고, 이미 마감된 것은 목록에 넣지 않습니다. 진행 중인 것이 없으면 없다고 말합니다.
+- 질문의 주제와 직접 관련된 공지만 근거로 씁니다. 다른 대학(학점교류 대상 학교 등)의 안내문·첨부에 적힌 규정을 우리 학교 기준처럼 말하지 않습니다.
 - 목록에서 답을 찾을 수 없으면 "공지에서 찾지 못했어요"라고 솔직히 말하고, 해당 부서에 문의하도록 안내합니다.
 - 짧고 친절한 해요체로, 핵심(기간·대상·방법)을 먼저 3~6줄 이내로 답합니다. 링크 주소는 쓰지 않습니다(화면이 따로 붙입니다)."""
 
@@ -69,8 +76,12 @@ def _source(h, n=None):
             "board": h["board"], "department": h["department"], "kind": h["kind"]}
 
 
-def _doc_block(n, h):
+def _doc_block(n, h, today=None, max_chars=MAX_DOC_CHARS):
     head = f"[{n}] ({h['board']}, {h['posted_at']}, {h['department'] or '부서 미상'}) {h['title']}"
+    if today and h.get("period"):
+        period = describe(h["period"], today)
+        if period:
+            head += "\n" + period
     if h["kind"] != "text":
         return head + "\n(그림 공지: 본문 글이 없어 내용을 알 수 없음)"
     text = (h["body"] or "").strip()
@@ -78,8 +89,8 @@ def _doc_block(n, h):
         text += "\n[그림 속 글자]\n" + h["ocr"].strip()
     if h.get("attach"):
         text += "\n[첨부파일 글자]\n" + h["attach"].strip()
-    if len(text) > MAX_DOC_CHARS:
-        text = text[:MAX_DOC_CHARS] + " …(이하 생략, 원문 참고)"
+    if len(text) > max_chars:
+        text = text[:max_chars] + " …(이하 생략, 원문 참고)"
     if h["attachments"]:
         text += "\n첨부: " + ", ".join(a.get("name", "") for a in h["attachments"])
     return head + "\n" + text
@@ -97,9 +108,12 @@ def answer(question: str, history=None, today: date = None) -> dict:
     t0 = time.time()
     today = today or date.today()
     question = (question or "").strip()[:500]
-    hits = get_searcher().search(_search_query(question, history), k=8, today=today)
+    query = _search_query(question, history)
+    listing = bool(open_intent(query))
+    n_text = LIST_TEXT_DOCS if listing else MAX_TEXT_DOCS
+    hits = get_searcher().search(query, k=max(8, n_text + 2), today=today)
 
-    text_hits = [h for h in hits if h["kind"] == "text"][:MAX_TEXT_DOCS]
+    text_hits = [h for h in hits if h["kind"] == "text"][:n_text]
     # 그림 공지는 글 공지보다 순위가 높거나 비슷할 때만 카드로 보여 준다
     cut = hits.index(text_hits[-1]) if text_hits else len(hits)
     image_hits = [h for h in hits[:max(cut + 1, 3)] if h["kind"] != "text"][:MAX_IMAGE_CARDS]
@@ -118,7 +132,8 @@ def answer(question: str, history=None, today: date = None) -> dict:
     else:
         # AI에게 보여 줄 목록: 글 공지 + 그림 공지(제목만), 점수순
         shown = [h for h in hits if h in text_hits or h in image_hits]
-        docs = "\n\n".join(_doc_block(i + 1, h) for i, h in enumerate(shown))
+        max_chars = LIST_DOC_CHARS if listing else MAX_DOC_CHARS
+        docs = "\n\n".join(_doc_block(i + 1, h, today, max_chars) for i, h in enumerate(shown))
         msgs = []
         for m in (history or [])[-4:]:  # 앞 대화는 최근 2번 주고받은 것만
             if m.get("role") in ("user", "assistant") and m.get("content"):

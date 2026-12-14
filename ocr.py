@@ -34,7 +34,7 @@ from chat import USD_KRW, _client
 from collectors.base import USER_AGENT
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(ROOT, "data", "notices.db")
+from storage import DEFAULT_PATH as DB_PATH  # 위치는 storage.py 한 곳에서 정한다 (KAU_DB_PATH)
 CACHE = os.path.join(ROOT, "data", "ocr_cache")   # 받아 둔 그림 (GitHub 에는 안 올림)
 
 DEFAULT_MODEL = "claude-haiku-5-5"

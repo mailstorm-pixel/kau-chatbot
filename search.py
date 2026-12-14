@@ -8,23 +8,23 @@
 나중에 그림 글자 읽기(OCR) 결과를 notice_ocr 표에 넣으면 자동으로 검색 대상에 들어간다.
 나중에 AI 임베딩 검색으로 바꾸더라도 search(question, k) 모양만 지키면 chat.py 는 안 바뀐다.
 """
-import json
 import math
-import os
 import re
-import sqlite3
+import threading
+import time
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, timedelta
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "notices.db")
+import storage
+from dates import OPEN_STOP, apply_period, open_intent, status
 
 # 본문이 이보다 짧으면 '글이 거의 없는 공지'(대개 포스터 그림)로 본다
 MIN_TEXT = 80
 TITLE_WEIGHT = 3
-# 첨부파일 글자는 길고 양식(빈칸)이 많아서, 검색·답변에는 앞부분만 쓴다
-ATTACH_PER_FILE = 3000
-ATTACH_PER_NOTICE = 6000
 K1, B = 1.2, 0.75
+# '지금 신청 가능한 것' 질문에서 신청 상태에 따라 점수에 곱하는 값
+STATUS_FACTOR = {"open": 1.0, "upcoming": 0.8, "unknown": 0.6, "closed": 0.45}
+BOARDS = ["학사공지", "일반공지"]
 
 # 검색에 도움이 안 되는 말 (질문 말투)
 STOP = ["알려줘", "알려주세요", "알려 줘", "언제야", "언제까지", "언제", "어떻게", "어디서", "어디",
@@ -89,33 +89,11 @@ def query_grams(q: str):
 
 
 class Searcher:
-    def __init__(self, path: str = DB_PATH):
-        db = sqlite3.connect(path)
-        db.row_factory = sqlite3.Row
-        ocr = {}
-        has_ocr = db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='notice_ocr'").fetchone()
-        if has_ocr:  # 다음 단계(그림 글자 읽기)에서 만들 표: source, board, post_id, text
-            for r in db.execute("SELECT source, board, post_id, text FROM notice_ocr"):
-                ocr[(r["source"], r["board"], r["post_id"])] = r["text"] or ""
-        att = defaultdict(list)
-        has_att = db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='notice_attach'").fetchone()
-        if has_att:  # attach.py 가 뽑은 첨부파일 글자 (hwp, pdf 등)
-            for r in db.execute("SELECT source, board, post_id, name, text FROM notice_attach "
-                                "WHERE status='ok' ORDER BY rowid"):
-                att[(r["source"], r["board"], r["post_id"])].append(
-                    f"[첨부: {r['name']}]\n{(r['text'] or '')[:ATTACH_PER_FILE]}")
-        self.docs = []
-        for r in db.execute("SELECT * FROM notices"):
-            d = dict(r)
-            key = (d["source"], d["board"], d["post_id"])
-            d["ocr"] = ocr.get(key, "")
-            d["attach"] = "\n".join(att.get(key, []))[:ATTACH_PER_NOTICE]
-            d["images"] = json.loads(d["images"] or "[]")
-            d["attachments"] = json.loads(d["attachments"] or "[]")
-            self.docs.append(d)
-        db.close()
+    def __init__(self, docs=None):
+        # DB 에서 읽는 일은 storage.py 가 한다 (SQLite 파일이든 나중의 다른 DB 든 상관없게)
+        self.docs = docs if docs is not None else storage.load_documents()
+        for d in self.docs:  # 신청 기간 자동 추정 (본문 + 그림 글자에서. 첨부 양식은 빼고)
+            d["period"] = apply_period(d["title"], d["body"] + "\n" + d.get("ocr", ""), d["posted_at"])
         self._build()
 
     def _build(self):
@@ -144,26 +122,88 @@ class Searcher:
             return "text"
         return "image" if d["images"] else "short"
 
-    def search(self, question: str, k: int = 8, today: date = None):
-        today = today or date.today()
-        question = expand(question)
-        qg = Counter(query_grams(question))
-        if not qg:
-            return []
+    def _bm25(self, qg: Counter, allowed=None):
         scores = defaultdict(float)
         for g, qn in qg.items():
             idf = self.idf.get(g)
             if not idf:
                 continue
             for i, tf in self.index[g]:
+                if allowed is not None and i not in allowed:
+                    continue
                 norm = tf * (K1 + 1) / (tf + K1 * (1 - B + B * self.lens[i] / self.avg))
                 scores[i] += idf * norm * min(qn, 2)
+        return scores
+
+    def _hit(self, i, score, today):
+        d = self.docs[i]
+        return {
+            "score": round(score, 2), "kind": self.kind(d),
+            "board": d["board"], "post_id": d["post_id"], "title": d["title"],
+            "posted_at": d["posted_at"], "department": d["department"],
+            "body": d["body"], "ocr": d["ocr"], "attach": d["attach"], "url": d["url"],
+            "images": d["images"], "attachments": d["attachments"],
+            "period": d["period"], "status": status(d["period"], today),
+        }
+
+    @staticmethod
+    def _recency(d, today):
+        try:
+            age = (today - date.fromisoformat(d["posted_at"])).days
+        except (TypeError, ValueError):
+            age = 3650
+        return 0.45 + 0.55 * math.exp(-max(age, 0) / 365)  # 1년 지나면 약 0.65배
+
+    def search(self, question: str, k: int = 8, today: date = None):
+        """질문과 맞는 공지를 점수순으로 돌려준다.
+        - '학사공지에서 …'처럼 게시판을 말하면 그 게시판에서만 찾는다.
+        - '지금 신청 가능한 …', '일주일 안에 마감되는 …' 같은 질문이면 신청 기간(자동 추정)을 보고
+          진행 중인 공지를 앞으로 올린다. 주제 말이 없으면(예: '지금 신청 받는 거 뭐 있어?')
+          진행 중인 공지를 마감이 빠른 순으로 돌려준다."""
+        today = today or date.today()
+        board = next((b for b in BOARDS if b in (question or "")), None)
+        allowed = None
+        if board:
+            question = question.replace(board, " ")
+            allowed = {i for i, d in enumerate(self.docs) if d["board"] == board}
+        intent = open_intent(question)
+        if intent:
+            topic = question
+            for w in sorted(OPEN_STOP, key=len, reverse=True):
+                topic = topic.replace(w, " ")
+            if not [w for w in _clean(_strip_stop(topic)).split() if len(w) >= 2]:
+                return self._open_list(today, k, allowed, intent["window"])
+            question = topic
+        return self._search(question, k, today, allowed, intent)
+
+    def _open_list(self, today, k, allowed, window):
+        """주제 없이 '지금 신청 받는 것'을 물을 때: 진행 중 → 곧 시작 순, 마감이 빠른 것부터."""
+        rows = []
+        for i, d in enumerate(self.docs):
+            if allowed is not None and i not in allowed:
+                continue
+            st = status(d["period"], today)
+            end, start = d["period"]["end"], d["period"]["start"]
+            if st == "open" or (st == "upcoming" and start and (start - today).days <= 7):
+                if window and (end - today).days > window:
+                    continue
+                rows.append(((st != "open", end), i))
+        rows.sort()
+        return [self._hit(i, 1.0, today) for _, i in rows[:k]]
+
+    def _search(self, question, k, today, allowed, intent):
+        question = expand(question)
+        qg = Counter(query_grams(question))
+        if not qg:
+            return []
+        scores = self._bm25(qg, allowed)
         if not scores:
             return []
         # 질문 낱말이 통째로 들어 있으면 더 쳐 준다 (조각만 흩어져 겹치는 긴 글 방지)
         words = [w for w in _clean(_strip_stop(question)).split() if len(w) >= 2]
         top = sorted(scores, key=scores.get, reverse=True)[:400]
         base_best = scores[top[0]]
+        in_title = set()
         for i in top:
             d = self.docs[i]
             title = _clean(d["title"]).replace(" ", "")
@@ -171,6 +211,7 @@ class Searcher:
             for w in words:
                 if w in title:
                     scores[i] += base_best * 0.5
+                    in_title.add(i)
                 elif w in text:
                     scores[i] += base_best * 0.2
         best = max(scores.values())
@@ -179,33 +220,48 @@ class Searcher:
             if s < best * 0.35:  # 너무 약하게 겹치는 글은 버린다
                 continue
             d = self.docs[i]
-            try:
-                age = (today - date.fromisoformat(d["posted_at"])).days
-            except (TypeError, ValueError):
-                age = 3650
-            recency = 0.45 + 0.55 * math.exp(-max(age, 0) / 365)  # 1년 지나면 약 0.65배
-            out.append((s * recency, i))
+            s *= self._recency(d, today)
+            if intent:
+                st = status(d["period"], today)
+                s *= STATUS_FACTOR[st]
+                if st == "unknown" and self._recency(d, today) < 0.95:  # 기간을 모르는 한 달 넘은 글
+                    s *= 0.6
+            out.append((s, i))
         out.sort(reverse=True)
-        hits = []
-        for s, i in out[:k]:
-            d = self.docs[i]
-            hits.append({
-                "score": round(s, 2), "kind": self.kind(d),
-                "board": d["board"], "post_id": d["post_id"], "title": d["title"],
-                "posted_at": d["posted_at"], "department": d["department"],
-                "body": d["body"], "ocr": d["ocr"], "attach": d["attach"], "url": d["url"],
-                "images": d["images"], "attachments": d["attachments"],
-            })
-        return hits
+        # 주제 맞추기: 제목에 질문 낱말이 든 공지가 위에 있으면, 제목이 질문과 전혀 안 겹치면서
+        # 점수도 한참 낮은 공지(본문·첨부에 낱말이 스쳐 지나간 글)는 뺀다.
+        # 예) '조기졸업' 질문에 다른 대학 학점교류 안내의 첨부(가이드북)가 섞이는 것 막기
+        titled = [s for s, i in out[:k] if i in in_title]
+        if titled:
+            cut = titled[0] * 0.85
+            out = [(s, i) for s, i in out if i in in_title or s >= cut]
+        return [self._hit(i, s, today) for s, i in out[:k]]
 
 
 _searcher = None
+_checked = 0.0
+_version = None
+_lock = threading.Lock()
+RELOAD_CHECK_SECONDS = 60  # 1분에 한 번 DB 가 바뀌었는지 보고, 바뀌었으면 색인을 다시 만든다
 
 
 def get_searcher() -> Searcher:
-    global _searcher
-    if _searcher is None:
-        _searcher = Searcher()
+    """검색기를 하나만 만들어 같이 쓴다. 수집기가 새 글을 넣으면(자동 갱신) 서버를 다시 켜지 않아도
+    1분 안에 새 색인으로 바뀐다."""
+    global _searcher, _checked, _version
+    now = time.time()
+    if _searcher is not None and now - _checked < RELOAD_CHECK_SECONDS:
+        return _searcher
+    with _lock:
+        if _searcher is not None and now - _checked < RELOAD_CHECK_SECONDS:
+            return _searcher
+        _checked = now
+        try:
+            v = storage.data_version()
+        except Exception:
+            v = _version
+        if _searcher is None or v != _version:
+            _searcher, _version = Searcher(), v
     return _searcher
 
 
@@ -216,4 +272,4 @@ if __name__ == "__main__":
     s = get_searcher()
     print(f"색인 {len(s.docs)}개, {time.time() - t:.1f}초")
     for h in s.search(" ".join(sys.argv[1:]) or "수강신청 기간"):
-        print(h["score"], h["kind"], h["posted_at"], h["board"], h["title"][:50])
+        print(h["score"], h["kind"], h["status"], h["posted_at"], h["board"], h["title"][:50])

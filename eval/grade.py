@@ -56,19 +56,42 @@ def date_found(text, iso):
     return any(re.search(p, text or "") for p in pats)
 
 
+def check_not(answer, f):
+    """f["not"] 의 말이 답에 나오면 X. 단 같은 줄에 f["unless"] 의 말(마감·지났음 등)이 있으면
+    '이미 마감됐다'고 바르게 안내한 것으로 보고 봐준다."""
+    for line in re.split(r"\n|(?<=[요다]\.)\s|(?<=[!?])\s", answer or ""):
+        l = norm(line)
+        if any(norm(x) in l for x in f["not"]):
+            if not any(norm(u) in l for u in f.get("unless", [])):
+                return False
+    return True
+
+
 def check_fact(answer, f):
+    if "not" in f:
+        return check_not(answer, f)
     if "date" in f:
         return date_found(answer, f["date"])
     a = norm(answer)
     return any(norm(x) in a for x in f["any"])
 
 
+def _want(q):
+    """정답 공지 묶음. board 가 '*' 이면 게시판은 보지 않고 글번호만 맞춘다."""
+    return {("*" if q["board"] == "*" else q["board"], p) for p in q["post_ids"]}
+
+
+def _key(q, url):
+    b, p = post_key(url)
+    return ("*" if q["board"] == "*" else b, p)
+
+
 def grade_one(q, res):
     """res: chat.answer() 가 돌려준 결과(dict). 채점 결과 dict 를 돌려준다."""
     ans = res.get("answer", "")
-    want = {(q["board"], p) for p in q["post_ids"]}
-    src = [post_key(s["url"]) for s in res.get("sources", [])]
-    img = [post_key(s["url"]) for s in res.get("image_notices", [])]
+    want = _want(q)
+    src = [_key(q, s["url"]) for s in res.get("sources", [])]
+    img = [_key(q, s["url"]) for s in res.get("image_notices", [])]
     if q["status"] == "none":
         link = "O" if not src else "-"  # 없는 정보는 링크가 없어도 정답
     elif want & set(src):
@@ -117,10 +140,10 @@ def cmd_search(args):
             continue
         n += 1
         hits = s.search(q["question"], k=8, today=today)
-        want = {(q["board"], p) for p in q["post_ids"]}
+        want = _want(q)
         rank, kind = None, ""
         for i, h in enumerate(hits):
-            if (h["board"], h["post_id"]) in want:
+            if ("*" if q["board"] == "*" else h["board"], h["post_id"]) in want:
                 rank, kind = i + 1, h["kind"]
                 break
         top1 += rank == 1

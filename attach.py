@@ -30,7 +30,7 @@ from datetime import datetime
 import requests
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(ROOT, "data", "notices.db")
+from storage import DEFAULT_PATH as DB_PATH  # 위치는 storage.py 한 곳에서 정한다 (KAU_DB_PATH)
 FILE_DIR = os.path.join(ROOT, "data", "attach_files")
 USER_AGENT = "KAU-chatbot-notice-collector/0.1 (student contest project; 1 req/sec)"
 DEFAULT_SINCE = "2025-12-12"

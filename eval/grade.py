@@ -53,7 +53,10 @@ def date_found(text, iso):
     pats = [rf"(?<!\d)0?{m}\s*월\s*0?{d}\s*일",
             rf"(?<!\d)0?{m}\s*[./]\s*0?{d}(?!\d)",
             rf"{y}-0?{m}-0?{d}(?!\d)"]
-    return any(re.search(p, text or "") for p in pats)
+    if any(re.search(p, text or "") for p in pats):
+        return True
+    # 범위 끝을 일만 적은 경우: '12월 14일(월)~17일(목)', '1월 7일~11일'
+    return bool(re.search(rf"(?<!\d)0?{m}\s*월\s*\d{{1,2}}\s*일[^~\n]{{0,12}}~\s*0?{d}\s*일", text or ""))
 
 
 def check_not(answer, f):

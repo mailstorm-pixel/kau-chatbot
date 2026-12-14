@@ -94,7 +94,20 @@ class Searcher:
         self.docs = docs if docs is not None else storage.load_documents()
         for d in self.docs:  # 신청 기간 자동 추정 (본문 + 그림 글자에서. 첨부 양식은 빼고)
             d["period"] = apply_period(d["title"], d["body"] + "\n" + d.get("ocr", ""), d["posted_at"])
+        self._pos = {id(d): i for i, d in enumerate(self.docs)}
+        self._calendar = None
         self._build()
+
+    def calendar(self):
+        """학기별 학사일정 근거 날짜 (academic.py). 처음 쓸 때 한 번만 만든다."""
+        if self._calendar is None:
+            from academic import build
+            self._calendar = build(self.docs)
+        return self._calendar
+
+    def hit_for(self, doc, today):
+        """공지 dict 를 검색 결과 모양으로 바꾼다 (학사일정 근거 공지를 답 목록에 넣을 때)."""
+        return self._hit(self._pos[id(doc)], 0.0, today)
 
     def _build(self):
         self.index = defaultdict(list)   # 조각 -> [(글 번호, 나온 횟수)]

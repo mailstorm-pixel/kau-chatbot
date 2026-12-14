@@ -14,6 +14,7 @@ import re
 import time
 from datetime import date, datetime
 
+import academic
 from dates import describe, open_intent
 from search import get_searcher
 
@@ -42,6 +43,7 @@ SYSTEM = """당신은 한국항공대학교 공지사항 안내 도우미입니�
 - 오늘 날짜를 보고 기간이 이미 지났는지, 진행 중인지, 시작 전인지 알려 줍니다. 기간이 지났더라도 질문이 묻는 방법·조건·금액·비율은 빠뜨리지 말고 알려 줍니다.
 - 공지 머리의 '신청 기간(자동 추정)'은 프로그램이 본문에서 뽑은 추정치입니다. 본문 날짜와 다르면 본문을 따릅니다. 제목에 '마감'이 적힌 공지는 마감된 것으로 안내합니다.
 - "지금 신청 가능한 것", "마감 임박한 것"처럼 여러 공지를 묻는 질문이면: 오늘 기준 진행 중인 것만 마감이 빠른 순으로 한 줄씩(이름 · 마감일 · 대상) 나열합니다. 곧 시작하는 것은 따로 짧게 덧붙이고, 이미 마감된 것은 목록에 넣지 않습니다. 진행 중인 것이 없으면 없다고 말합니다.
+- '[학사일정 계산]'은 공지 날짜로 프로그램이 계산한 추정입니다. 종강일·주차처럼 공지에 정확한 날짜가 없는 질문이면 이 계산을 근거로 답하되, 첫 문장에 '공지에 정확한 날짜는 없어서 추정한 날짜'라고 밝히고, 계산 과정(개강일 → 몇 주차가 언제 → 기말시험·보강기간)을 2~4줄로 보여 주고, 근거 공지 번호를 붙이고, 마지막에 학교 공식 학사일정에서 확인하라고 안내합니다. 날짜를 직접 계산하지 말고 계산 결과에 적힌 날짜만 씁니다.
 - 질문의 주제와 직접 관련된 공지만 근거로 씁니다. 다른 대학(학점교류 대상 학교 등)의 안내문·첨부에 적힌 규정을 우리 학교 기준처럼 말하지 않습니다.
 - 목록에서 답을 찾을 수 없으면 "공지에서 찾지 못했어요"라고 솔직히 말하고, 해당 부서에 문의하도록 안내합니다.
 - 짧고 친절한 해요체로, 핵심(기간·대상·방법)을 먼저 3~6줄 이내로 답합니다. 링크 주소는 쓰지 않습니다(화면이 따로 붙입니다)."""
@@ -132,6 +134,18 @@ def answer(question: str, history=None, today: date = None) -> dict:
     else:
         # AI에게 보여 줄 목록: 글 공지 + 그림 공지(제목만), 점수순
         shown = [h for h in hits if h in text_hits or h in image_hits]
+        cal_block = ""
+        if academic.wants_calendar(question):
+            # 종강일·주차 질문: 근거 공지(개강·기말·보강)를 목록에 넣고, 날짜 계산은 코드가 해서 넘긴다
+            searcher = get_searcher()
+
+            def ref(doc):
+                for i, h in enumerate(shown):
+                    if h["post_id"] == doc["post_id"] and h["board"] == doc["board"]:
+                        return i + 1
+                shown.append(searcher.hit_for(doc, today))
+                return len(shown)
+            cal_block = academic.facts(searcher.calendar(), today, ref)
         max_chars = LIST_DOC_CHARS if listing else MAX_DOC_CHARS
         docs = "\n\n".join(_doc_block(i + 1, h, today, max_chars) for i, h in enumerate(shown))
         msgs = []
@@ -140,6 +154,8 @@ def answer(question: str, history=None, today: date = None) -> dict:
                 msgs.append({"role": m["role"], "content": str(m["content"])[:1000]})
         while msgs and msgs[0]["role"] != "user":
             msgs.pop(0)
+        if cal_block:
+            docs += "\n\n" + cal_block
         msgs.append({"role": "user", "content":
                      f"오늘 날짜: {today.isoformat()}\n\n[공지]\n{docs}\n\n[질문]\n{question}"})
         resp = _client().messages.create(

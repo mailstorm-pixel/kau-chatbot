@@ -1,11 +1,11 @@
 # 챗봇 시험 (eval)
 
-- `questions.json` : 시험 문제 48개 (기준일 2026-12-12). Q01~Q37 일반 질문, D01~D11 날짜·목록형 질문(오늘 날짜와 신청 기간 비교). 문제마다 정답 공지 글번호와 답에 꼭 들어가야 할 핵심 사실.
+- `questions.json` : 시험 문제 52개 (기준일 2026-12-12). Q01~Q37 일반 질문, D01~D11 날짜·목록형 질문(오늘 날짜와 신청 기간 비교), C01~C04 학사일정 추론형(종강일·주차). 문제마다 정답 공지 글번호와 답에 꼭 들어가야 할 핵심 사실.
   - status: `text` 본문 글에 답 / `ocr` 그림 글자 읽기 결과에 답(이미 읽힘) / `ocr_pending` 아직 안 읽힌 그림 속에 답(채점에서 빠짐) / `none` 공지에 없는 정보(모른다고 해야 정답)
 - `grade.py` : 채점기
   - `.venv/bin/python eval/grade.py search` → 무료. 검색이 정답 공지를 찾는지만 확인
   - `.venv/bin/python eval/grade.py chat` → 비용 어림만 (AI 안 부름)
-  - `.venv/bin/python eval/grade.py chat --yes` → 실제 채점 (48문제 × 약 2.5원 ≈ 120원, 약 5분)
+  - `.venv/bin/python eval/grade.py chat --yes` → 실제 채점 (52문제 × 약 2.5원 ≈ 130원, 약 6분)
   - `.venv/bin/python eval/grade.py grade eval/results/chat_….jsonl` → 저장된 답 다시 채점 (무료)
 - 결과는 `eval/results/` 에 날짜별 파일로 남음.
 - 새 학기 공지가 올라오면 questions.json 의 글번호·날짜를 새 공지로 바꿔야 함 (날짜가 들어간 문제가 많음).

@@ -52,7 +52,8 @@ def date_found(text, iso):
     y, m, d = (int(x) for x in iso.split("-"))
     pats = [rf"(?<!\d)0?{m}\s*월\s*0?{d}\s*일",
             rf"(?<!\d)0?{m}\s*[./]\s*0?{d}(?!\d)",
-            rf"{y}-0?{m}-0?{d}(?!\d)"]
+            rf"{y}-0?{m}-0?{d}(?!\d)",
+            rf"(?<![\d-])0?{m}-0?{d}(?![\d-])"]  # '12-17(목)' 처럼 연도 없이 쓴 경우
     if any(re.search(p, text or "") for p in pats):
         return True
     # 범위 끝을 일만 적은 경우: '12월 14일(월)~17일(목)', '1월 7일~11일'

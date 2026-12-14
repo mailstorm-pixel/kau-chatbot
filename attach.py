@@ -14,7 +14,7 @@
 - 받은 파일은 data/attach_files/ 에 둔다 (GitHub 에 안 올라감). 학교 서버 부담을 줄이려고 파일마다 1.5초 쉰다.
 - 뽑은 글자는 notice_attach 표에 파일마다 한 줄. 공지 본문(notices 표)은 건드리지 않는다.
 - search.py 가 이 표를 읽어 검색·답변에 자동으로 넣는다.
-- 엑셀(xlsx, xls)도 읽는다. 단, 시트 머리글에 학번·성명·연락처 같은 말이 있으면 개인정보 명단으로 보고 뺀다.
+- 엑셀(xlsx, xls)도 읽는다. 단, 실제 학번·주민번호·휴대폰 번호가 적힌 시트는 개인정보 명단으로 보고 뺀다.
 - 압축(zip)은 안의 문서(hwp·pdf·엑셀 등)를 읽는다. 압축 속 그림은 읽지 않는다.
 - 그림 첨부(png, jpg)와 글자 없는 pdf(스캔본)는 run 에서는 'skipped'/'no_text' 로 남고, ocr 명령이 AI 로 읽는다.
 """
@@ -46,8 +46,6 @@ READ = {"hwp", "hwpx", "pdf", "docx", "pptx", "xlsx", "xls", "zip"}   # AI 없�
 IMG = {"jpg", "jpeg", "png", "gif", "bmp"}   # 그림 첨부: attach.py ocr 로 AI 가 읽음 (돈 듦)
 OCR_MAX_PAGES = 30         # 스캔 pdf 는 앞 30쪽까지만 AI 로 읽음
 OCR_WIDTH = 2000           # 스캔 pdf 한 쪽을 이 폭(픽셀)의 그림으로 바꿔 읽음
-# 엑셀 시트 머리글에 이런 말이 있으면 개인정보 명단으로 보고 읽지 않는다
-PRIVATE_HEAD = ("학번", "성명", "주민", "연락처", "휴대폰", "핸드폰", "전화번호", "생년월일", "이메일")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS notice_attach (
@@ -205,19 +203,21 @@ def sniff(ext, data):
     return ext
 
 
+_PERSONAL = re.compile(r"^(?:20\d{8}|\d{6}-?[1-4]\d{6}|01[016789]-?\d{3,4}-?\d{4})$")  # 학번·주민번호·휴대폰
+
+
 def _rows_text(rows):
-    """표의 행들을 글자로. 머리글에 개인정보 말이 있으면 통째로 뺀다."""
-    out, checked = [], 0
+    """표의 행들을 글자로. 실제 학번·주민번호·휴대폰 번호가 3칸 이상 적힌 표는 개인정보 명단으로 보고 통째로 뺀다.
+    (빈 신청서 양식이나 교과목 목록처럼 머리글에만 '학번'이 있는 표는 읽는다)"""
+    out, hits = [], 0
     for row in rows:
         cells = [str(c).strip() for c in row if c is not None and str(c).strip()]
         if not cells:
             continue
-        line = " | ".join(cells)
-        if checked < 5:  # 위쪽 5줄(머리글)에서 개인정보 항목 확인
-            checked += 1
-            if any(w in line for w in PRIVATE_HEAD):
-                return "", True
-        out.append(line)
+        hits += sum(1 for c in cells if _PERSONAL.match(c.replace(" ", "").removesuffix(".0")))
+        if hits >= 3:
+            return "", True
+        out.append(" | ".join(cells))
     return "\n".join(out), False
 
 
@@ -231,7 +231,7 @@ def xlsx_text(data):
         if t:
             parts.append(f"[시트: {ws.title}]\n{t}")
     if private and not parts:
-        raise ValueError("개인정보 명단(학번·성명 등)이라 읽지 않음")
+        raise ValueError("개인정보 명단(학번·휴대폰 번호 등)이라 읽지 않음")
     return "\n".join(parts)
 
 
@@ -245,7 +245,7 @@ def xls_text(data):
         if t:
             parts.append(f"[시트: {sh.name}]\n{t}")
     if private and not parts:
-        raise ValueError("개인정보 명단(학번·성명 등)이라 읽지 않음")
+        raise ValueError("개인정보 명단(학번·휴대폰 번호 등)이라 읽지 않음")
     return "\n".join(parts)
 
 

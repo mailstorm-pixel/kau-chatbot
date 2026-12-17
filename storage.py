@@ -1,14 +1,85 @@
 # -*- coding: utf-8 -*-
-"""저장 담당. 지금은 내 컴퓨터의 SQLite 파일(data/notices.db)에 저장한다.
+"""저장 담당. 지금은 SQLite 파일(기본: data/notices.db)에 저장하고 읽는다.
 
-나중에 Supabase 로 옮길 때는 같은 함수 이름(has, get_hash, upsert, stats, sample)을 가진
-SupabaseStore 를 하나 더 만들고 run.py 에서 바꿔 끼우면 된다. 수집기 코드는 안 바뀐다.
+DB 를 쓰고 읽는 곳은 이 파일 하나로 모은다.
+- 쓰기(수집기): SQLiteStore 의 has, get_hash, upsert, stats, sample
+- 읽기(검색·챗봇): load_documents() 가 공지 + 그림 글자(OCR) + 첨부파일 글자를 합쳐 돌려준다.
+- 바뀜 확인(자동 갱신): data_version() 이 바뀌면 검색 색인을 다시 만든다.
+
+배포할 때
+- 파일 위치는 환경 변수 KAU_DB_PATH 로 바꿀 수 있다 (예: Railway 의 영구 저장소 /data/notices.db).
+- 나중에 Postgres(Supabase 등)로 옮기면 같은 이름의 함수(load_documents, data_version)와
+  같은 모양의 Store 를 하나 더 만들고 여기서 바꿔 끼우면 된다. search.py·chat.py 는 안 바뀐다.
 """
 import json
 import os
 import sqlite3
+from collections import defaultdict
 
-DEFAULT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "notices.db")
+DEFAULT_PATH = os.environ.get("KAU_DB_PATH") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "data", "notices.db")
+
+# 첨부파일 글자는 길고 양식(빈칸)이 많아서, 검색·답변에는 앞부분만 쓴다
+ATTACH_PER_FILE = 3000
+ATTACH_PER_NOTICE = 6000
+
+
+def connect(path: str = None, timeout: float = 30):
+    """DB 연결을 연다. ocr.py·attach.py 처럼 자기 표를 따로 쓰는 프로그램도 이걸 쓴다."""
+    path = path or DEFAULT_PATH
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    db = sqlite3.connect(path, timeout=timeout)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def _has_table(db, name):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+
+
+def load_documents(path: str = None):
+    """검색·답변용 공지 목록. 공지마다 dict 하나:
+    source, board, post_id, title, posted_at, department, body, url, pinned, ...
+    + ocr(그림에서 읽은 글자), attach(첨부파일 글자 앞부분), images·attachments(목록)"""
+    db = connect(path)
+    try:
+        ocr = {}
+        if _has_table(db, "notice_ocr"):  # ocr.py 가 그림에서 읽은 글자
+            for r in db.execute("SELECT source, board, post_id, text FROM notice_ocr"):
+                ocr[(r["source"], r["board"], r["post_id"])] = r["text"] or ""
+        att = defaultdict(list)
+        if _has_table(db, "notice_attach"):  # attach.py 가 뽑은 첨부파일 글자 (hwp, pdf 등)
+            for r in db.execute("SELECT source, board, post_id, name, text FROM notice_attach "
+                                "WHERE status='ok' ORDER BY rowid"):
+                att[(r["source"], r["board"], r["post_id"])].append(
+                    f"[첨부: {r['name']}]\n{(r['text'] or '')[:ATTACH_PER_FILE]}")
+        docs = []
+        for r in db.execute("SELECT * FROM notices"):
+            d = dict(r)
+            key = (d["source"], d["board"], d["post_id"])
+            d["body"] = d["body"] or ""
+            d["title"] = d["title"] or ""
+            d["ocr"] = ocr.get(key, "")
+            d["attach"] = "\n".join(att.get(key, []))[:ATTACH_PER_NOTICE]
+            d["images"] = json.loads(d["images"] or "[]")
+            d["attachments"] = json.loads(d["attachments"] or "[]")
+            docs.append(d)
+        return docs
+    finally:
+        db.close()
+
+
+def data_version(path: str = None) -> str:
+    """내용이 바뀌었는지 알아보는 짧은 표시. 새 글·고친 글·새 OCR/첨부 글자가 들어오면 달라진다."""
+    db = connect(path)
+    try:
+        parts = [str(db.execute("SELECT COUNT(*), MAX(collected_at), MAX(updated_at) FROM notices").fetchone()[:])]
+        for t in ("notice_ocr", "notice_attach"):
+            if _has_table(db, t):
+                parts.append(str(db.execute(f"SELECT COUNT(*), MAX(rowid) FROM {t}").fetchone()[:]))
+        return "|".join(parts)
+    finally:
+        db.close()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS notices (
@@ -32,10 +103,8 @@ CREATE TABLE IF NOT EXISTS notices (
 
 
 class SQLiteStore:
-    def __init__(self, path: str = DEFAULT_PATH):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        self.db = sqlite3.connect(path)
-        self.db.row_factory = sqlite3.Row
+    def __init__(self, path: str = None):
+        self.db = connect(path)
         self.db.executescript(SCHEMA)
 
     def has(self, source, board, post_id) -> bool:

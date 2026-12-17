@@ -34,7 +34,7 @@ from chat import USD_KRW, _client
 from collectors.base import USER_AGENT
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(ROOT, "data", "notices.db")
+from storage import DEFAULT_PATH as DB_PATH  # 위치는 storage.py 한 곳에서 정한다 (KAU_DB_PATH)
 CACHE = os.path.join(ROOT, "data", "ocr_cache")   # 받아 둔 그림 (GitHub 에는 안 올림)
 
 DEFAULT_MODEL = "claude-haiku-5-5"
@@ -192,7 +192,8 @@ def _encode(img):
 
 def _flatten(img):
     """투명한 바탕을 흰색으로 채운다. (그냥 바꾸면 투명 부분이 검게 되어 검은 글자가 사라진다)"""
-    img.seek(0)  # 움직이는 GIF 는 첫 장면
+    if hasattr(img, "seek"):
+        img.seek(0)  # 움직이는 GIF 는 첫 장면
     if img.mode in ("RGBA", "LA") or "transparency" in img.info:
         img = img.convert("RGBA")
         bg = Image.new("RGB", img.size, (255, 255, 255))
@@ -202,8 +203,9 @@ def _flatten(img):
 
 
 def tiles(path):
-    """그림을 AI 에 보낼 조각들로 만든다. (조각 목록, 원래 폭, 원래 높이)"""
-    img = _flatten(Image.open(path))
+    """그림을 AI 에 보낼 조각들로 만든다. (조각 목록, 원래 폭, 원래 높이)
+    path 자리에 이미 연 그림(PIL Image)을 줘도 된다 (첨부 PDF 쪽을 그림으로 바꾼 것 등)."""
+    img = _flatten(path if isinstance(path, Image.Image) else Image.open(path))
     w, h = img.size
     scale = min(MAX_UPSCALE, TARGET_W / w)
     if abs(scale - 1) > 0.05:
@@ -298,7 +300,7 @@ def estimate(db, ns, model):
 
 def cmd_plan(a):
     db = connect()
-    ns = targets(db, a.since, a.until, a.board)
+    ns = targets(db, a.since, a.until, a.board, a.max_body)
     by = {}
     for n in ns:
         by[n["board"]] = by.get(n["board"], 0) + 1
@@ -310,7 +312,7 @@ def cmd_plan(a):
 
 def cmd_run(a):
     db = connect()
-    ns = targets(db, a.since, a.until, a.board)
+    ns = targets(db, a.since, a.until, a.board, a.max_body)
     if a.post:
         ns = [n for n in ns if n["post_id"] in a.post]
     if a.limit:
@@ -345,9 +347,30 @@ def cmd_run(a):
     print(f"이번 실행 비용: ${usd:.4f} (약 {usd * USD_KRW:,.0f}원)")
 
 
+def cmd_fetch(a):
+    """그림만 받아 data/ocr_cache 에 둔다 (AI 안 부름, 0원). 학교 서버에 접속할 수 있는 컴퓨터에서 미리 받아 둘 때."""
+    db = connect()
+    ns = targets(db, a.since, a.until, a.board, a.max_body)
+    done = {r[0] for r in db.execute("SELECT url FROM ocr_images WHERE status='ok'")}
+    session = requests.Session()
+    session.headers["User-Agent"] = USER_AGENT
+    urls = list(dict.fromkeys(i["url"] for n in ns for i in n["images"] if i["url"] not in done))
+    if a.limit:
+        urls = urls[:a.limit]
+    got = err = 0
+    for k, url in enumerate(urls, 1):
+        try:
+            download(url, session)
+            got += 1
+        except Exception as e:
+            err += 1
+            print(f"[{k}/{len(urls)}] 실패: {str(e)[:150]}", flush=True)
+    print(f"그림 받기: 대상 {len(urls)}장, 받음(또는 이미 있음) {got}장, 실패 {err}장 → {CACHE}")
+
+
 def cmd_report(a):
     db = connect()
-    ns = targets(db, a.since, a.until, a.board)
+    ns = targets(db, a.since, a.until, a.board, a.max_body)
     urls = [i["url"] for n in ns for i in n["images"]]
     rows = {r["url"]: r for r in db.execute("SELECT * FROM ocr_images")}
     ok = [rows[u] for u in urls if u in rows and rows[u]["status"] == "ok"]
@@ -380,20 +403,23 @@ def cmd_show(a):
 def main():
     p = argparse.ArgumentParser(description="그림 공지 글자 읽기(OCR)")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("plan", "run", "report"):
+    for name in ("plan", "run", "report", "fetch"):
         s = sub.add_parser(name)
         s.add_argument("--since", default=DEFAULT_SINCE, help="이 날짜 이후 게시글 (YYYY-MM-DD)")
         s.add_argument("--until", default=None, help="이 날짜까지 (오래된 글을 구간별로 할 때)")
         s.add_argument("--board", default=None, help="일반공지 / 학사공지")
         s.add_argument("--model", default=DEFAULT_MODEL)
+        s.add_argument("--max-body", type=int, default=MAX_BODY,
+                       help=f"본문이 이 글자 수보다 짧은 글만 (기본 {MAX_BODY}). 아주 큰 수(예: 999999)면 본문이 긴 글의 그림까지")
+        if name in ("run", "fetch"):
+            s.add_argument("--limit", type=int, default=0, help="앞에서부터 이 개수의 공지(fetch 는 그림)만")
         if name == "run":
-            s.add_argument("--limit", type=int, default=0, help="앞에서부터 이 개수의 공지만")
             s.add_argument("--post", nargs="*", default=None, help="이 글번호들만")
             s.add_argument("--redo", action="store_true", help="이미 읽은 그림도 다시 읽기")
     s = sub.add_parser("show")
     s.add_argument("post_ids", nargs="+")
     a = p.parse_args()
-    {"plan": cmd_plan, "run": cmd_run, "report": cmd_report, "show": cmd_show}[a.cmd](a)
+    {"plan": cmd_plan, "run": cmd_run, "report": cmd_report, "show": cmd_show, "fetch": cmd_fetch}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -4,3 +4,6 @@ anthropic<1
 pillow
 pypdf
 olefile
+openpyxl
+xlrd
+pypdfium2

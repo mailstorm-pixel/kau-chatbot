@@ -99,6 +99,7 @@ def main():
     if a.board:
         cols = {a.board: cols[a.board]}
 
+    errors = 0
     for key, col in cols.items():
         if a.mode == "test":
             pages = range(1, (a.pages or 2) + 1)
@@ -109,11 +110,16 @@ def main():
             log(f"{col.board}: 전체 {last}페이지")
             pages = range(1, last + 1)
         log(f"\n[{col.board}] {a.mode} 시작")
-        collect(col, store, pages, recheck=(a.mode == "update"))
+        c = collect(col, store, pages, recheck=(a.mode == "update"))
+        errors += c["error"]
+        log(f"[{col.board}] 끝: 새 글 {c['new']}, 고친 글 {c['updated']}, 그대로 {c['same']}, 실패 {c['error']}")
 
     if a.mode == "test":
         show_samples(store)
     report(store)
+    if a.mode == "update" and errors:
+        log(f"\n실패 {errors}건이 있어서 종료 코드 1 로 끝냅니다 (자동 실행이 '실패'로 표시하도록).")
+        return 1
 
 
 if __name__ == "__main__":

@@ -123,10 +123,20 @@ def apply_period(title: str, text: str, posted_at: str):
                 weak.append(ds)
         for m in _FULL.finditer(line):  # 연도 추적: 이 줄에 연도가 있으면 다음 줄부터 그 연도 기준
             year = int(m.group(1))
-    res = {"start": None, "end": None, "title_closed": bool(_TITLE_CLOSED.search(title or ""))}
+    res = {"start": None, "end": None, "title_closed": bool(_TITLE_CLOSED.search(title or "")), "approx": False}
     # 약한 단서만 있으면 '~'로 이어진 기간(날짜 2개 이상)을 하나짜리 날짜보다 먼저 본다
     weak.sort(key=lambda ds: len(ds) < 2)
     pick = (strong or weak or [None])[0]
+    if not pick:  # 신청 기간이 없으면 '교육·운영 기간' 같은 일정 줄(날짜 2개 이상)이라도 쓴다 (예: 사이버교육 12.7~12.18)
+        for line in lines[:400]:
+            if re.search(r"일자|기간|일시|운영", line) and not re.search(r"발표|결과|심사|시상", line):
+                ds, _ = _dates_in(line, year, posted)
+                if posted:
+                    ds = [d for d in ds if posted - timedelta(days=30) <= d <= posted + timedelta(days=400)]
+                if len(ds) >= 2:
+                    pick = ds
+                    res["approx"] = True
+                    break
     if pick:
         res["end"] = max(pick)
         res["start"] = min(pick) if len(pick) >= 2 else None
@@ -161,7 +171,8 @@ def describe(period: dict, today: date) -> str:
     else:
         left = (e - today).days
         tail = "진행 중, 오늘 마감" if left == 0 else f"진행 중, 마감까지 {left}일"
-    return f"신청 기간(자동 추정): {rng} → {tail}"
+    label = "교육·운영 일정(자동 추정, 신청 기간은 불명)" if period.get("approx") else "신청 기간(자동 추정)"
+    return f"{label}: {rng} → {tail}"
 
 
 # ---- 질문 쪽: '지금 신청 가능한 것'을 묻는 질문인지 알아보기 ----
@@ -173,13 +184,113 @@ OPEN_STOP = ["현재", "지금", "요즘", "요새", "아직", "진행중", "진
              "모집 중", "모집중", "접수 중", "접수중", "받고 있는", "받고있는", "받고 있어", "받는", "할 수 있는", "할 수 있어",
              "할수있는", "할 수 있", "마감되는", "마감 임박", "앞으로", "일주일 안에", "일주일", "이번 주", "다음 주", "며칠 안에",
              "열려 있는", "열린", "신청이나", "신청", "모집", "접수", "마감", "가능한", "가능", "중에", "중인", "뭐 있어", "뭐있어",
-             "거 뭐", "있는 거", "거", "뭐", "것", "들", "에서", "이나", "나", "하는", "있어", "알려줘", "알려 줘"]
+             "거 뭐", "있는 거", "거", "뭐", "것", "들", "에서", "이나", "나", "하는", "있어", "알려줘", "알려 줘",
+             "인", "되는", "하는데", "해야 하는", "해야하는", "있지", "있나", "정리해줘", "정리해 줘", "받는 거", "받는거"]
 
 
-def open_intent(question: str):
-    """'지금 신청 가능한 것'을 묻는지, 묻는다면 며칠 안 마감만 원하는지(window)를 돌려준다."""
+_DAY_WORD = {"오늘": 0, "내일": 1, "모레": 2, "글피": 3}
+_DL_CUE = re.compile(r"마감|끝나|끝날|종료|까지|데드라인|기한")
+_DAY_RE = re.compile(r"(오늘|내일|모레|글피)\s*(까지|마감|안에|내로|중으로)?")
+_WEEK_RE = re.compile(r"(이번|다음|담)\s*주(말)?")
+_NDAYS_RE = re.compile(r"(\d{1,3})\s*일\s*(안|이내|내|뒤|후)|(일주일|이주일|한\s*달)\s*(안|이내|내)")
+_MONTH_RE = re.compile(r"이번\s*달|이달")
+_DATE_RE = re.compile(r"(\d{1,2})\s*월\s*(\d{1,2})\s*일|(?<![\d.])(\d{1,2})\s*[./]\s*(\d{1,2})(?![\d.])")
+# 질문에서 시간 표현만 떼어 낸다 (남은 말이 주제 검색어)
+TIME_WORDS = re.compile(r"오늘|내일|모레|글피|이번\s*주말?|다음\s*주말?|이번\s*달|이달|\d{1,3}\s*일\s*(안|이내|내|뒤|후)?|"
+                        r"일주일|이주일|한\s*달|\d{1,2}\s*월|까지|마감|끝나는|끝나|이내|안에")
+
+
+def deadline_window(question: str, today: date):
+    """'오늘 마감', '내일까지', '이번 주 안에 끝나는', '3일 안에', '12월 20일까지' 처럼
+    마감일이 어느 날짜 범위인지 묻는 질문이면 (시작일, 끝일)을, 아니면 None 을 돌려준다.
+    - '내일 마감'·'12월 20일 마감' → 그 하루. '내일까지'·'이번 주 안에'·'3일 안에' → 오늘부터 그날까지."""
     q = question or ""
-    if not _OPEN_Q.search(q):
+    if not _DL_CUE.search(q) or today is None:
+        return None
+    m = _DAY_RE.search(q)
+    if m:
+        d = today + timedelta(days=_DAY_WORD[m.group(1)])
+        if m.group(2) in ("까지", "안에", "내로", "중으로"):
+            return today, d
+        return d, d
+    m = _WEEK_RE.search(q)
+    if m:
+        monday = today - timedelta(days=today.weekday())
+        if m.group(1) == "이번":
+            return today, monday + timedelta(days=6)
+        return monday + timedelta(days=7), monday + timedelta(days=13)
+    m = _NDAYS_RE.search(q)
+    if m:
+        n = int(m.group(1)) if m.group(1) else {"일주일": 7, "이주일": 14, "한 달": 30, "한달": 30}.get(re.sub(r"\s", "", m.group(3)), 7)
+        return today, today + timedelta(days=n)
+    if _MONTH_RE.search(q):
+        nxt = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+        return today, nxt - timedelta(days=1)
+    m = _DATE_RE.search(q)
+    if m:
+        mo, d = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        dt = _mk(today.year, mo, d)
+        if dt and dt < today - timedelta(days=30):
+            dt = _mk(today.year + 1, mo, d)
+        if dt:
+            return dt, dt
+    return None
+
+
+def open_intent(question: str, today: date = None):
+    """'지금 신청 가능한 것'을 묻는지, 묻는다면 마감 범위(window=며칠 안, lo~hi=마감일 범위)를 돌려준다."""
+    q = question or ""
+    dl = deadline_window(q, today)
+    if not _OPEN_Q.search(q) and not dl:
         return None
     window = 7 if _WINDOW_Q.search(q) else None
-    return {"window": window}
+    out = {"window": window, "lo": None, "hi": None}
+    if dl:
+        out["lo"], out["hi"] = dl
+        out["window"] = (dl[1] - today).days
+    return out
+
+
+# ---- 날짜 계산표: '며칠 남았어/며칠 뒤야' 질문은 계산을 AI 가 아니라 코드가 한다 ----
+DAYCALC_Q = re.compile(r"며칠|몇\s*일|몇일|디데이|d-?day|남았|남음|남은|뒤야|뒤에|후야|전이야|지났|얼마나\s*(남|지났|걸)|몇\s*주|몇\s*개월", re.I)
+_WD = "월화수목금토일"
+
+
+def calc_table(docs, question: str, today: date, limit: int = 12):
+    """글(제목·본문)에 나온 날짜마다 '오늘부터 +N일(요일)'을 계산해 한 줄씩 돌려준다.
+    질문과 겹치는 말이 많은 줄의 날짜를 먼저 보여 준다. docs: [(번호, 제목, 본문, 게시일)]"""
+    from search import grams  # 순환 import 피하려고 여기서
+    qg = set(grams(re.sub(r"며칠|몇\s*일|남았어|남았|뒤야|\?", " ", question or "")))
+    rows, seen = [], set()
+    for n, title, body, posted_at in docs:
+        try:
+            posted = date.fromisoformat(posted_at)
+        except (TypeError, ValueError):
+            posted = None
+        year = posted.year if posted else today.year
+        for line in [title or ""] + (body or "").split("\n"):
+            ds, _ = _dates_in(line, year, posted)
+            for d in ds:
+                if not (today - timedelta(days=30) <= d <= today + timedelta(days=500)) or (n, d, line[:30]) in seen:
+                    continue
+                seen.add((n, d, line[:30]))
+                lg = set(grams(line))
+                score = len(qg & lg) / (1 + len(qg) * 0.2)
+                i = line.find(str(d.day))
+                ctx = re.sub(r"\s+", " ", line).strip()[:60]
+                rows.append((-score, n, d, ctx))
+    rows.sort(key=lambda r: (r[0], r[1]))
+    out, used = [], set()
+    for _, n, d, ctx in rows:
+        key = (n, d)
+        if key in used:
+            continue
+        used.add(key)
+        diff = (d - today).days
+        rel = "오늘" if diff == 0 else (f"{diff}일 뒤" if diff > 0 else f"{-diff}일 전")
+        out.append(f"· [{n}] {d.isoformat()}({_WD[d.weekday()]}) = 오늘 기준 {rel} ← \"{ctx}\"")
+        if len(out) >= limit:
+            break
+    if not out:
+        return ""
+    return "[날짜 계산표] (프로그램이 오늘 날짜로 계산함. 며칠 남았는지·며칠 뒤인지는 이 표의 값만 쓰고 직접 계산하지 말 것. 질문이 묻는 일정에 해당하는 줄을 고를 것)\n" + "\n".join(out)

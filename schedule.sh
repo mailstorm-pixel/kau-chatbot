@@ -1,5 +1,5 @@
 #!/bin/bash
-# 맥북에서 refresh.py 를 3시간마다 자동으로 돌리게 등록/해제/확인한다. (맥 로그인 중이고 잠자기가 아닐 때, 깨어나면 바로 이어서 돈다)
+# 맥북에서 refresh.py 를 1시간마다 자동으로 돌리게 등록/해제/확인한다. (맥 로그인 중이고 잠자기가 아닐 때, 깨어나면 바로 이어서 돈다)
 #   ./schedule.sh install    등록
 #   ./schedule.sh status     등록 여부와 마지막 실행 결과 보기
 #   ./schedule.sh uninstall  해제
@@ -21,14 +21,14 @@ case "$1" in
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key><array><string>$PY</string><string>$DIR/refresh.py</string></array>
   <key>WorkingDirectory</key><string>$DIR</string>
-  <key>StartInterval</key><integer>10800</integer>
+  <key>StartInterval</key><integer>3600</integer>
   <key>RunAtLoad</key><true/>
   <key>StandardOutPath</key><string>$DIR/data/refresh.out</string>
   <key>StandardErrorPath</key><string>$DIR/data/refresh.out</string>
 </dict></plist>
 PL
     launchctl unload "$PLIST" 2>/dev/null
-    launchctl load "$PLIST" && echo "등록했어요. 지금 한 번 돌고, 이후 3시간마다 자동으로 돌아요."
+    launchctl load "$PLIST" && echo "등록했어요. 지금 한 번 돌고, 이후 1시간마다 자동으로 돌아요."
     ;;
   uninstall)
     launchctl unload "$PLIST" 2>/dev/null; rm -f "$PLIST"; echo "해제했어요."
@@ -37,7 +37,7 @@ PL
     "$PY" refresh.py
     ;;
   status)
-    if launchctl list | grep -q "$LABEL"; then echo "등록됨: 3시간마다 자동 실행"; else echo "등록 안 됨 (./schedule.sh install)"; fi
+    if launchctl list | grep -q "$LABEL"; then echo "등록됨: 1시간마다 자동 실행"; else echo "등록 안 됨 (./schedule.sh install)"; fi
     [ -f data/refresh.last ] && echo "마지막 성공: $(cat data/refresh.last)" || echo "아직 성공한 실행 없음"
     echo "--- 로그 끝 15줄 (data/refresh.log) ---"; tail -15 data/refresh.log 2>/dev/null
     ;;

@@ -306,7 +306,7 @@ cd ~/Desktop/claude/kau-chatbot && .venv/bin/python server.py
 ## 새 공지 자동 수집 (refresh.py, schedule.sh)
 
 `refresh.py` 한 번 실행 = ① 최신 글 확인(`run.py update`) → ② 첨부 글자 뽑기 → ③ 그림 글자 읽기(AI) → ④ 첨부 그림·스캔 읽기(AI). 이미 읽은 건 건너뛰어서 새 글이 없으면 AI 비용 0원, 새 글 1개당 약 수 원~수십 원.
-`./schedule.sh install` 로 맥북에 3시간마다 자동 실행을 등록한다 (`status`로 확인, `uninstall`로 해제). 로그는 `data/refresh.log`.
+`./schedule.sh install` 로 맥북에 1시간마다 자동 실행을 등록한다 (`status`로 확인, `uninstall`로 해제). 로그는 `data/refresh.log`.
 - 학교 서버(kau.ac.kr)는 클라우드에서 막혀 있어 **DB가 있는 맥북에서 돌려야 한다**. 맥이 꺼져 있거나 잠자기면 그동안은 안 돌고, 깨어나면 이어서 한다.
 - 챗봇 서버는 1분마다 DB 변경을 확인해 색인을 다시 만든다 → 서버 재시작 불필요.
 - 한계: 최신 3페이지 밖의 옛 글이 고쳐지거나 학교에서 삭제된 경우는 반영하지 않는다(삭제된 글은 DB에 남음). 한 번에 AI로 읽는 공지는 최대 40개.

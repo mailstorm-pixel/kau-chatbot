@@ -12,9 +12,16 @@ data = json.load(open(os.path.join(HERE, SET), encoding="utf-8"))
 today = date.fromisoformat(data["today"]); qs = data["questions"]
 if "--yes" not in sys.argv: sys.exit(f"{len(qs)}문제, 약 {len(qs)*2.6:.0f}원. 실행하려면 --yes")
 def one(q):
-    r = chat.answer(q["question"], today=today); r["id"] = q["id"]; return r
+    for wait in (0, 20, 40, 60):  # 분당 입력 토큰 한도(429)에 걸리면 기다렸다 다시
+        time.sleep(wait)
+        try:
+            r = chat.answer(q["question"], today=today); r["id"] = q["id"]; return r
+        except Exception as e:
+            if "429" not in str(e) and "rate" not in str(e).lower():
+                raise
+    raise RuntimeError("429 반복: " + q["id"])
 t0 = time.time()
-with cf.ThreadPoolExecutor(4) as ex: res = list(ex.map(one, qs))
+with cf.ThreadPoolExecutor(int(_arg('--workers', '2'))) as ex: res = list(ex.map(one, qs))
 out = os.path.join(HERE, "results"); os.makedirs(out, exist_ok=True)
 path = os.path.join(out, f"{TAG}_{datetime.now():%Y%m%d_%H%M}.jsonl")
 with open(path, "w", encoding="utf-8") as f:

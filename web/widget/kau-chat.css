@@ -135,3 +135,32 @@
 .kc-kau .kc-send { background: var(--kc-gold); color: #1a1405; }
 .kc-kau .kc-dots i { background: #9aa6bd; }
 .kc-fab.kc-kau { background: var(--kc-blue, #3d69cf); }
+
+/* 학교 라이트 테마: 루트에 kc-kau-light 를 붙이면 적용. 흰 바탕 + 남색 머리띠 + 금색 포인트라 남색 홈페이지 위에 띄워도 경계가 또렷하다 */
+.kc.kc-kau-light { --kc-navy: #0a205d; --kc-gold: #c9a65a; --kc-gold-d: #9a7a2e; --kc-blue: #3d69cf;
+  --kc-accent: #0a205d; --kc-link: #0a205d; --kc-text: #14213d; --kc-sub: #55607d;
+  --kc-bot-bg: #fff; --kc-bot-line: #d5ddee; --kc-ref-bg: #e4ebfa; --kc-fill: #eef2fa; --kc-line: #d5ddee; --kc-input-bg: #fff;
+  background: #f1f3f8; border: 2px solid var(--kc-gold); border-radius: 16px; -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .6), 0 12px 40px rgba(0, 0, 0, .45); }
+.kc-kau-light .kc-head { background: var(--kc-navy); color: #fff; border-bottom: 3px solid var(--kc-gold); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.kc-kau-light .kc-sub { color: rgba(255, 255, 255, .78); }
+.kc-kau-light .kc-logo { background: #fff; color: var(--kc-navy); box-shadow: none; border-radius: 10px; }
+.kc-kau-light .kc-close { background: rgba(255, 255, 255, .16); color: #fff; }
+.kc-kau-light .kc-log { background: #f1f3f8; }
+.kc-kau-light .kc-msg { border-radius: 16px; }
+.kc-kau-light .kc-me { background: var(--kc-navy); color: #fff; border-bottom-right-radius: 4px; }
+.kc-kau-light .kc-bot { border: 1px solid var(--kc-line); border-bottom-left-radius: 4px; box-shadow: 0 1px 3px rgba(10, 32, 93, .08); }
+.kc-kau-light .kc-chip { background: #fff; border: 1px solid var(--kc-navy); color: var(--kc-navy); }
+.kc-kau-light .kc-chip:hover { background: var(--kc-navy); color: #fff; }
+.kc-kau-light .kc-src { border-radius: 10px; background: #fff; border: 1px solid var(--kc-line); border-left: 4px solid var(--kc-gold); }
+.kc-kau-light .kc-src:hover { background: #fbf7ec; }
+.kc-kau-light .kc-num { border-radius: 6px; background: var(--kc-navy); }
+.kc-kau-light .kc-st { color: var(--kc-navy); }
+.kc-kau-light .kc-img { background: #fff7e6; border-color: #ecd8a8; border-left-color: var(--kc-gold-d); }
+.kc-kau-light .kc-img .kc-num { background: #7a5f1c; }
+.kc-kau-light .kc-form { background: #fff; border-top: 1px solid var(--kc-line); }
+.kc-kau-light .kc-input { border-radius: 999px; border: 1px solid #aab4cc; }
+.kc-kau-light .kc-input:focus { border-color: var(--kc-navy); box-shadow: 0 0 0 3px rgba(201, 166, 90, .55); }
+.kc-kau-light .kc-send { background: var(--kc-gold); color: #1a1405; }
+.kc-kau-light .kc-dots i { background: #8a95b0; }
+@media (prefers-color-scheme: dark) { .kc.kc-kau-light { --kc-text: #14213d; --kc-sub: #55607d; --kc-bot-bg: #fff; } .kc-kau-light .kc-st, .kc-kau-light .kc-chip { color: #0a205d; } .kc-kau-light .kc-chip:hover { color: #fff; } }

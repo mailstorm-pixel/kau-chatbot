@@ -231,3 +231,4 @@ data/usage.jsonl
 .env.tmp
 data/ocr_cache/
 data/attach_files/
+data/rewrite_cache.jsonl

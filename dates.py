@@ -188,44 +188,138 @@ OPEN_STOP = ["현재", "지금", "요즘", "요새", "아직", "진행중", "진
              "인", "되는", "하는데", "해야 하는", "해야하는", "있지", "있나", "정리해줘", "정리해 줘", "받는 거", "받는거"]
 
 
-_DAY_WORD = {"오늘": 0, "내일": 1, "모레": 2, "글피": 3}
+_DAY_WORD = {"오늘": 0, "내일": 1, "내일모레": 2, "모레": 2, "글피": 3, "그글피": 4}
 _DL_CUE = re.compile(r"마감|끝나|끝날|종료|까지|데드라인|기한")
-_DAY_RE = re.compile(r"(오늘|내일|모레|글피)\s*(까지|마감|안에|내로|중으로)?")
-_WEEK_RE = re.compile(r"(이번|다음|담)\s*주(말)?")
-_NDAYS_RE = re.compile(r"(\d{1,3})\s*일\s*(안|이내|내|뒤|후)|(일주일|이주일|한\s*달)\s*(안|이내|내)")
+_UNTIL = re.compile(r"까지|안에|이내|내로|중으로")  # '~까지' 류: 오늘부터 그 날까지 사이에 마감
+_DAY_RE = re.compile(r"(내일모레|그글피|오늘|내일|모레|글피)\s*(까지|마감|안에|내로|중으로)?")
+_WD = "월화수목금토일"
+_PFX = r"(다다음|다음|담|이번|차)"
+# 요일: '일요일', '이번 주 수요일', '다음주 금요일', '다다음 주 월요일' (토요일반 같은 이름은 제외)
+_WEEKDAY_RE = re.compile(r"(?:" + _PFX + r"\s*주\s*(?:의\s*)?)?([월화수목금토일])요일(?!\s*반)")
+_WEEKEND_RE = re.compile(r"(?:" + _PFX + r"\s*)?주말")
+_WEEK_RE = re.compile(r"(다다음|다음|담|이번|차)\s*주(?!말)")
+# 며칠 뒤/안: 3일 뒤, 사흘 뒤, 일주일 뒤, 2주 뒤, 열흘 안에, 한 달 뒤 ('12월 20일 내' 같은 날짜는 제외)
+_KDAY = {"하루": 1, "이틀": 2, "사흘": 3, "나흘": 4, "닷새": 5, "엿새": 6, "이레": 7, "여드레": 8, "아흐레": 9,
+         "열흘": 10, "보름": 15, "일주일": 7, "이주일": 14, "한달": 30}
+_NDAYS_RE = re.compile(r"(?<![\d월])(?<!월\s)(\d{1,3}|하루|이틀|사흘|나흘|닷새|엿새|이레|여드레|아흐레|열흘|보름|일주일|이주일|한\s*달)"
+                       r"\s*(일|주일|주)?\s*(안|이내|내(?!일)|뒤|후)")
+# 달/월의 부분: 이번 달 말, 다음 달 초, 1월 중순, 내년 1월 (N월 N일은 제외)
+_MP_RE = re.compile(r"(?:(다다음|다음|담|이번)\s*달|(내년\s*)?(\d{1,2})\s*월(?!\s*\d))\s*(초|상순|중순|중|하순|말)?")
 _MONTH_RE = re.compile(r"이번\s*달|이달")
+_YEAR_RE = re.compile(r"크리스마스|연말|연내|올해")
 _DATE_RE = re.compile(r"(\d{1,2})\s*월\s*(\d{1,2})\s*일|(?<![\d.])(\d{1,2})\s*[./]\s*(\d{1,2})(?![\d.])")
 # 질문에서 시간 표현만 떼어 낸다 (남은 말이 주제 검색어)
-TIME_WORDS = re.compile(r"오늘|내일|모레|글피|이번\s*주말?|다음\s*주말?|이번\s*달|이달|\d{1,3}\s*일\s*(안|이내|내|뒤|후)?|"
-                        r"일주일|이주일|한\s*달|\d{1,2}\s*월|까지|마감|끝나는|끝나|이내|안에")
+TIME_WORDS = re.compile(r"(?:다다음|다음|담|이번|차)\s*주\s*(?:의\s*)?[월화수목금토일]요일|[월화수목금토일]요일|(?:다다음|다음|담|이번|차)?\s*주말|"
+                        r"그글피|내일모레|오늘|내일|모레|글피|하루|이틀|사흘|나흘|닷새|엿새|이레|열흘|보름|"
+                        r"(?:다다음|다음|담|이번)\s*달\s*(?:초|중순|말)?|이달|(?:내년\s*)?\d{1,2}\s*월\s*(?:초|중순|말)?|"
+                        r"크리스마스|연말|연내|올해|내년|이번\s*주|다음\s*주|다다음\s*주|"
+                        r"\d{1,3}\s*(?:일|주)\s*(?:안|이내|내|뒤|후)?|일주일|이주일|한\s*달|까지|마감|끝나는|끝나|이내|안에|뒤|후")
 
 
-def deadline_window(question: str, today: date):
-    """'오늘 마감', '내일까지', '이번 주 안에 끝나는', '3일 안에', '12월 20일까지' 처럼
-    마감일이 어느 날짜 범위인지 묻는 질문이면 (시작일, 끝일)을, 아니면 None 을 돌려준다.
-    - '내일 마감'·'12월 20일 마감' → 그 하루. '내일까지'·'이번 주 안에'·'3일 안에' → 오늘부터 그날까지."""
+def _fmt(d: date) -> str:
+    return f"{d.isoformat()}({_WD[d.weekday()]})"
+
+
+def _month_end(y, m):
+    return (date(y + (m == 12), m % 12 + 1, 1)) - timedelta(days=1)
+
+
+def parse_when(question: str, today: date):
+    """마감 날짜 범위를 묻는 질문이면 {"lo","hi","note"} 를, 아니면 None 을 돌려준다. (오늘=기준일)
+    note 는 AI 와 사용자에게 알려 줄 '이렇게 해석했어요' 한 줄이다.
+    - '내일 마감'·'일요일 마감'·'사흘 뒤 마감' → 그 하루.  '내일까지'·'일요일까지'·'3일 안에'·'이번 주 안에' → 오늘부터 그날까지.
+    - 요일만 말하면(날짜·'이번 주' 없이) 오늘 이후 가장 가까운 그 요일, '이번 주 O요일'은 이번 주 월~일 중 그 요일."""
     q = question or ""
     if not _DL_CUE.search(q) or today is None:
         return None
+    until = bool(_UNTIL.search(q))
+    monday = today - timedelta(days=today.weekday())
+
+    def rng(lo, hi, what):
+        if lo > hi:
+            lo, hi = hi, lo
+        past = " — 이미 지난 날짜예요" if hi < today else ""
+        txt = _fmt(lo) if lo == hi else f"{_fmt(lo)} ~ {_fmt(hi)}"
+        return {"lo": lo, "hi": hi, "note": f"'{what}'은(는) 오늘({_fmt(today)}) 기준으로 마감일 {txt}{past}(으)로 해석함"}
+
+    def upto(d, what):  # '~까지'면 오늘부터, 아니면 그 하루
+        return rng(today, d, what) if until and d >= today else rng(d, d, what)
+
     m = _DAY_RE.search(q)
     if m:
         d = today + timedelta(days=_DAY_WORD[m.group(1)])
-        if m.group(2) in ("까지", "안에", "내로", "중으로"):
-            return today, d
-        return d, d
-    m = _WEEK_RE.search(q)
-    if m:
-        monday = today - timedelta(days=today.weekday())
-        if m.group(1) == "이번":
-            return today, monday + timedelta(days=6)
-        return monday + timedelta(days=7), monday + timedelta(days=13)
+        return rng(today, d, m.group(0).strip()) if m.group(2) in ("까지", "안에", "내로", "중으로") else rng(d, d, m.group(1))
     m = _NDAYS_RE.search(q)
     if m:
-        n = int(m.group(1)) if m.group(1) else {"일주일": 7, "이주일": 14, "한 달": 30, "한달": 30}.get(re.sub(r"\s", "", m.group(3)), 7)
-        return today, today + timedelta(days=n)
+        w = re.sub(r"\s", "", m.group(1))
+        n = int(w) if w.isdigit() else _KDAY.get(w, 7)
+        if m.group(2) == "주":
+            n *= 7
+        d = today + timedelta(days=n)
+        window = m.group(3) in ("안", "이내", "내")
+        return rng(today, d, m.group(0).strip()) if (window or until) else rng(d, d, m.group(0).strip())
+    m = _WEEKDAY_RE.search(q)
+    if m:
+        idx = _WD.index(m.group(2))
+        pfx = m.group(1)
+        if pfx == "이번":
+            d = monday + timedelta(days=idx)
+        elif pfx in ("다음", "담", "차"):
+            d = monday + timedelta(days=7 + idx)
+        elif pfx == "다다음":
+            d = monday + timedelta(days=14 + idx)
+        else:  # 요일만: 오늘 이후 가장 가까운 그 요일 (오늘이 그 요일이면 오늘)
+            d = today + timedelta(days=(idx - today.weekday()) % 7)
+        return upto(d, m.group(0).strip())
+    m = _WEEKEND_RE.search(q)
+    if m:
+        shift = {"다음": 7, "담": 7, "차": 7, "다다음": 14}.get(m.group(1), 0)
+        sat = monday + timedelta(days=5 + shift)
+        sun = sat + timedelta(days=1)
+        if shift == 0 and sun >= today > sat:
+            sat = today
+        return rng(today, sun, m.group(0).strip()) if until else rng(sat, sun, m.group(0).strip())
+    m = _WEEK_RE.search(q)
+    if m:
+        pfx = m.group(1)
+        if pfx == "이번":
+            return rng(today, monday + timedelta(days=6), "이번 주")
+        if pfx == "다다음":
+            return rng(monday + timedelta(days=14), monday + timedelta(days=20), "다다음 주")
+        return rng(monday + timedelta(days=7), monday + timedelta(days=13), "다음 주")
+    m = _YEAR_RE.search(q)
+    if m:
+        w, y = m.group(0), today.year
+        if w == "크리스마스":
+            d = date(y, 12, 25)
+            if d < today:
+                d = date(y + 1, 12, 25)
+            return upto(d, w)
+        if w == "연말" and not until:
+            return rng(date(y, 12, 21), date(y, 12, 31), w)
+        return rng(today, date(y, 12, 31), w)
+    m = _MP_RE.search(q) if not _DATE_RE.search(q) else None
+    # '1월 영어 클리닉 신청 마감까지…'처럼 월이 주제 이름일 수 있어서, 초·중순·말 없이 달만 말했으면 바로 뒤에 마감 말이 와야 쓴다
+    if m and not m.group(4) and not re.match(r"\s*(?:에|중에?|안에|까지)?\s*(?:마감|끝나|끝날|종료|까지)", q[m.end():]):
+        m = None
+    if m:
+        rel, nxt_year, mo, part = m.groups()
+        if rel:
+            k = {"이번": 0, "다음": 1, "담": 1, "다다음": 2}[rel]
+            y, mo = today.year + (today.month - 1 + k) // 12, (today.month - 1 + k) % 12 + 1
+        else:
+            mo = int(mo)
+            y = today.year + (1 if nxt_year else (1 if mo < today.month else 0))
+        if 1 <= mo <= 12:
+            last = _month_end(y, mo)
+            lo, hi = {"초": (1, 10), "상순": (1, 10), "중": (11, 20), "중순": (11, 20), "말": (21, last.day),
+                      "하순": (21, last.day)}.get(part, (1, last.day))
+            lo, hi = date(y, mo, lo), date(y, mo, min(hi, last.day))
+            if hi >= today and (until or (not part and lo <= today)):  # '까지'·'이번 달'은 오늘부터
+                lo = today
+            return rng(lo, hi, m.group(0).strip())
     if _MONTH_RE.search(q):
-        nxt = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
-        return today, nxt - timedelta(days=1)
+        return rng(today, _month_end(today.year, today.month), "이번 달")
     m = _DATE_RE.search(q)
     if m:
         mo, d = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
@@ -233,14 +327,21 @@ def deadline_window(question: str, today: date):
         if dt and dt < today - timedelta(days=30):
             dt = _mk(today.year + 1, mo, d)
         if dt:
-            return dt, dt
+            return rng(dt, dt, m.group(0).strip())
     return None
+
+
+def deadline_window(question: str, today: date):
+    """마감일이 어느 날짜 범위인지 묻는 질문이면 (시작일, 끝일)을, 아니면 None 을 돌려준다. (자세한 규칙은 parse_when)"""
+    w = parse_when(question, today)
+    return (w["lo"], w["hi"]) if w else None
 
 
 def open_intent(question: str, today: date = None):
     """'지금 신청 가능한 것'을 묻는지, 묻는다면 마감 범위(window=며칠 안, lo~hi=마감일 범위)를 돌려준다."""
     q = question or ""
-    dl = deadline_window(q, today)
+    w = parse_when(q, today)
+    dl = (w["lo"], w["hi"]) if w else None
     if not _OPEN_Q.search(q) and not dl:
         return None
     window = 7 if _WINDOW_Q.search(q) else None
@@ -248,12 +349,12 @@ def open_intent(question: str, today: date = None):
     if dl:
         out["lo"], out["hi"] = dl
         out["window"] = (dl[1] - today).days
+        out["note"] = w["note"]
     return out
 
 
 # ---- 날짜 계산표: '며칠 남았어/며칠 뒤야' 질문은 계산을 AI 가 아니라 코드가 한다 ----
 DAYCALC_Q = re.compile(r"며칠|몇\s*일|몇일|디데이|d-?day|남았|남음|남은|뒤야|뒤에|후야|전이야|지났|얼마나\s*(남|지났|걸)|몇\s*주|몇\s*개월", re.I)
-_WD = "월화수목금토일"
 
 
 def calc_table(docs, question: str, today: date, limit: int = 12):

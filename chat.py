@@ -44,6 +44,7 @@ KIND_HINTS = {
     "latest": "[질문 유형] 올린 날짜가 가장 최근인 공지를 묻는 질문이에요. 아래 목록은 올린 날짜 최신순이라 맨 위 공지가 답이에요. 제목·게시일을 말해 주세요.",
     "soonest": "[질문 유형] 마감이 가장 빠른 신청을 묻는 질문이에요. 아래 목록은 마감이 빠른 순이고 이미 마감된 것은 빠져 있어요. 맨 위(마감이 가장 빠른 것)를 먼저 말하세요.",
     "broad": "[질문 유형] 주제가 너무 넓은 질문이에요. 지금 신청 가능한 것과 곧 시작하는 것만 한 줄씩 정리하고, 이미 마감된 것은 '마감된 것은 제외했어요' 한 줄로만 말한 뒤, 마지막에 어떤 대상·분야를 찾는지 되물어 주세요.",
+    "compare": "[질문 유형] 둘 이상을 비교하거나 가장 ~한 것을 고르는 질문이에요. 목록에 실제로 적힌 금액·날짜·수치만 비교하고, 비교 대상 중 값을 찾지 못한 것이 있으면 목록 전체를 다시 확인한 뒤에도 없을 때만 '공지에서 찾지 못했다'고 하세요. '가장 ~하다'고 말할 때는 목록 안에서 비교한 범위(예: 목록의 공모전들)를 밝히세요.",
     "all": "[질문 유형] 여러 공지를 빠짐없이 모아야 하는 질문이에요. 목록에 있는 해당 공지를 하나도 빼지 말고 한 줄씩(이름·핵심 날짜) 나열하세요. 목록에 없는 것은 지어내지 말고, 목록에 다 담기지 않았을 수 있다고 한 줄 덧붙이세요.",
 }
 # 질문과 가장 잘 맞는 공지의 검색 점수가 '최대 가능 점수'의 이 비율보다 낮으면 '관련 공지 없음'으로 본다 (AI 안 부름).
@@ -152,7 +153,7 @@ def retrieve(query, today):
     listing = bool(intent) or kind in ("latest", "soonest", "broad")
     by_deadline = bool(intent and intent.get("lo"))  # '오늘 마감'·'이번 주 안에' 같은 마감 날짜 범위 질문
     wide = kind == "all" or len(rw.get("topics") or []) >= 2
-    n_text = DEADLINE_TEXT_DOCS if by_deadline else (LIST_TEXT_DOCS if listing else (ALL_TEXT_DOCS if wide else MAX_TEXT_DOCS))
+    n_text = DEADLINE_TEXT_DOCS if by_deadline else (LIST_TEXT_DOCS if listing else (ALL_TEXT_DOCS if wide else (8 if kind == "compare" else MAX_TEXT_DOCS)))
     S = get_searcher()
     if kind == "latest" and not intent:
         hits = S.latest(squery, k=max(8, n_text + 2), today=today, since=rw.get("since", ""))
@@ -196,7 +197,7 @@ def answer(question: str, history=None, today: date = None) -> dict:
 
     low_relevance = False
     if hits and text_hits and not listing and not academic.wants_calendar(question):
-        rel = get_searcher().relevance(squery)
+        rel = max(get_searcher().relevance(query), get_searcher().relevance(rw["terms"]) if rw["terms"] else 0.0)
         result["relevance"] = round(rel, 3)
         low_relevance = rel < RELEVANCE_MIN
 
@@ -234,7 +235,7 @@ def answer(question: str, history=None, today: date = None) -> dict:
                 shown.append(searcher.hit_for(doc, today))
                 return len(shown)
             cal_block = academic.facts(searcher.calendar(), today, ref, question)
-        max_chars = DEADLINE_DOC_CHARS if by_deadline else (LIST_DOC_CHARS if listing else (ALL_DOC_CHARS if (kind == "all" or len(rw.get("topics") or []) >= 2) else MAX_DOC_CHARS))
+        max_chars = DEADLINE_DOC_CHARS if by_deadline else (LIST_DOC_CHARS if listing else (ALL_DOC_CHARS if (kind == "all" or len(rw.get("topics") or []) >= 2) else (3000 if kind == "compare" else MAX_DOC_CHARS)))
         docs = "\n\n".join(_doc_block(i + 1, h, today, max_chars, always_period=by_deadline) for i, h in enumerate(shown))
         if DAYCALC_Q.search(question):  # '며칠 남았어/뒤야': 일수·요일 계산은 코드가 해서 표로 넘긴다
             tbl = calc_table([(i + 1, h["title"], h["body"] + "\n" + h["ocr"], h["posted_at"])

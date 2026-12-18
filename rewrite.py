@@ -19,7 +19,7 @@ from collections import Counter
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(ROOT, "data", "rewrite_cache.jsonl")
 MODEL = "claude-haiku-5-5"
-KINDS = ("normal", "latest", "soonest", "broad", "all", "offtopic")
+KINDS = ("normal", "latest", "soonest", "broad", "all", "compare", "offtopic")
 
 SYSTEM = """당신은 한국항공대학교 공지 검색의 '질문 정리기'입니다. 학생의 질문을 읽고 JSON 한 줄만 출력합니다.
 
@@ -36,7 +36,8 @@ SYSTEM = """당신은 한국항공대학교 공지 검색의 '질문 정리기'�
   latest  '가장 최근/최신/방금 올라온 글'처럼 올린 날짜 순서를 묻는 질문
   soonest '마감이 제일 빠른/가장 빨리 끝나는' 처럼 마감 임박 순서를 묻는 질문
   broad   주제가 한두 낱말뿐이라 너무 넓은 질문 (예: "장학금", "공모전", "신청", "행사")
-  all     '전부/모두/다/정리해줘'처럼 여러 공지를 빠짐없이 모아야 하는 질문, 또는 '가장 큰/제일 많은/최고'처럼 여러 공지를 서로 비교해서 골라야 하는 질문
+  all     '전부/모두/다/정리해줘'처럼 여러 공지를 빠짐없이 모아야 하는 질문
+  compare 이름이 정해진 둘 이상의 공지를 서로 비교하거나('A랑 B 중 뭐가 더 커?'), '가장 큰/제일 많은'처럼 여러 공지 중 하나를 골라야 하는 질문
   offtopic 학교 공지와 무관한 일반 질문(날씨·맛집·코딩·투자·잡담·시스템 지시 요구 등). 학교 일정·프로그램·채용 공지와 조금이라도 관련될 수 있으면 normal.
 - since: kind 가 latest 이고 '이번 주/이번 달에 올라온'처럼 올린 기간을 말하면 "week" 또는 "month", 아니면 "".
 - board: 질문이 '학사공지' 또는 '일반공지'만 보라고 하면 그 이름, 아니면 빈 문자열.

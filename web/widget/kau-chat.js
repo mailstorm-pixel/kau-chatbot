@@ -32,7 +32,7 @@
     opt = opt || {};
     var api = (opt.api != null && opt.api !== '' ? opt.api : scriptBase).replace(/\/$/, '');
     var history = [];
-    root.classList.add('kc');
+    root.classList.add('kc', 'kc-kau-light'); // 학교 라이트 테마
     root.innerHTML = '';
 
     var head = el('div', 'kc-head',

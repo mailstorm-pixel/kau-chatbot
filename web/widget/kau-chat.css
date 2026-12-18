@@ -14,7 +14,7 @@
   --kc-ref-bg: rgba(10, 132, 255, .14);
   --kc-input-bg: rgba(255, 255, 255, .85);
   display: flex; flex-direction: column; color: var(--kc-text);
-  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
   -webkit-font-smoothing: antialiased;
   background: var(--kc-glass);
   -webkit-backdrop-filter: saturate(180%) blur(28px); backdrop-filter: saturate(180%) blur(28px);
@@ -91,8 +91,8 @@
 @media (prefers-reduced-motion: reduce) { .kc-msg, .kc-dots i { animation: none; } .kc-log { scroll-behavior: auto; } }
 
 /* 팝업 모드: 오른쪽 아래 둥근 아이콘 + 떠 있는 창 */
-.kc-fab { position: fixed; right: 24px; bottom: 24px; width: 60px; height: 60px; border-radius: 50%; border: 0;
-  background: linear-gradient(145deg, #2f7bff, #0a2f6b); color: #fff; box-shadow: 0 8px 24px rgba(10, 47, 107, .4); cursor: pointer; z-index: 2147483000;
+.kc-fab { position: fixed; right: 24px; bottom: 24px; width: 60px; height: 60px; border-radius: 50%; border: 2px solid #c9a65a;
+  background: #0a205d; color: #fff; box-shadow: 0 8px 24px rgba(10, 47, 107, .4); cursor: pointer; z-index: 2147483000;
   display: grid; place-items: center; transition: transform .2s; }
 .kc-fab:hover { transform: scale(1.06); }
 .kc-fab:active { transform: scale(.94); }
@@ -106,37 +106,7 @@
   .kc-input { font-size: 16px; } /* iPhone 자동 확대 방지 */
 }
 
-/* 학교 홈페이지 느낌 테마: 루트에 kc-kau 클래스를 붙이면 적용 (짙은 남색 바탕, 흰 말풍선, 금색 포인트, 밝은 파랑 단추) */
-.kc.kc-kau { --kc-navy: #0a205d; --kc-navy2: #10307f; --kc-gold: #c9a65a; --kc-blue: #3d69cf;
-  --kc-accent: #3d69cf; --kc-link: #0a205d; --kc-text: #14213d; --kc-sub: #5b6785;
-  --kc-bot-bg: #fff; --kc-bot-line: transparent; --kc-ref-bg: #e4ebfa; --kc-fill: #eef2fa; --kc-line: #d5ddee; --kc-input-bg: #fff;
-  background: var(--kc-navy); border: 0; border-radius: 18px; -webkit-backdrop-filter: none; backdrop-filter: none;
-  box-shadow: 0 10px 36px rgba(10, 32, 93, .35); }
-.kc-kau .kc-head { background: var(--kc-navy); color: #fff; border-bottom: 1px solid rgba(255, 255, 255, .14); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.kc-kau .kc-title { font-weight: 700; }
-.kc-kau .kc-sub { color: rgba(255, 255, 255, .72); }
-.kc-kau .kc-logo { background: #fff; color: var(--kc-navy); box-shadow: none; border-radius: 10px; }
-.kc-kau .kc-close { background: rgba(255, 255, 255, .14); color: #fff; }
-.kc-kau .kc-log { background: var(--kc-navy); }
-.kc-kau .kc-msg { border-radius: 16px; }
-.kc-kau .kc-me { background: var(--kc-gold); color: #1a1405; font-weight: 500; border-bottom-right-radius: 4px; }
-.kc-kau .kc-bot { border: 0; border-bottom-left-radius: 4px; box-shadow: none; }
-.kc-kau .kc-chip { background: transparent; border: 1px solid rgba(255, 255, 255, .45); color: #fff; }
-.kc-kau .kc-chip:hover { background: rgba(255, 255, 255, .12); border-color: var(--kc-gold); }
-.kc-kau .kc-src { border-radius: 10px; background: #f4f7fd; border: 1px solid var(--kc-line); }
-.kc-kau .kc-src:hover { border-color: var(--kc-blue); background: #f4f7fd; }
-.kc-kau .kc-num { border-radius: 6px; background: var(--kc-navy); }
-.kc-kau .kc-st { color: var(--kc-navy); }
-.kc-kau .kc-img { background: #fff7e6; border-color: #ecd8a8; }
-.kc-kau .kc-img .kc-num { background: #a8832f; }
-.kc-kau .kc-form { background: var(--kc-navy); border-top: 1px solid rgba(255, 255, 255, .14); }
-.kc-kau .kc-input { border: 0; border-radius: 999px; }
-.kc-kau .kc-input:focus { box-shadow: 0 0 0 3px rgba(201, 166, 90, .55); }
-.kc-kau .kc-send { background: var(--kc-gold); color: #1a1405; }
-.kc-kau .kc-dots i { background: #9aa6bd; }
-.kc-fab.kc-kau { background: var(--kc-blue, #3d69cf); }
-
-/* 학교 라이트 테마: 루트에 kc-kau-light 를 붙이면 적용. 흰 바탕 + 남색 머리띠 + 금색 포인트라 남색 홈페이지 위에 띄워도 경계가 또렷하다 */
+/* 학교 라이트 테마(기본값): 위젯 JS가 루트에 kc-kau-light 를 자동으로 붙인다. 흰 바탕 + 남색 머리띠 + 금색 포인트라 남색 홈페이지 위에 띄워도 경계가 또렷하다 */
 .kc.kc-kau-light { --kc-navy: #0a205d; --kc-gold: #c9a65a; --kc-gold-d: #9a7a2e; --kc-blue: #3d69cf;
   --kc-accent: #0a205d; --kc-link: #0a205d; --kc-text: #14213d; --kc-sub: #55607d;
   --kc-bot-bg: #fff; --kc-bot-line: #d5ddee; --kc-ref-bg: #e4ebfa; --kc-fill: #eef2fa; --kc-line: #d5ddee; --kc-input-bg: #fff;

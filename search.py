@@ -16,7 +16,7 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 
 import storage
-from dates import OPEN_STOP, apply_period, open_intent, status
+from dates import OPEN_STOP, TIME_WORDS, apply_period, open_intent, status
 
 # 본문이 이보다 짧으면 '글이 거의 없는 공지'(대개 포스터 그림)로 본다
 MIN_TEXT = 80
@@ -25,6 +25,8 @@ K1, B = 1.2, 0.75
 # '지금 신청 가능한 것' 질문에서 신청 상태에 따라 점수에 곱하는 값
 STATUS_FACTOR = {"open": 1.0, "upcoming": 0.8, "unknown": 0.6, "closed": 0.45}
 BOARDS = ["학사공지", "일반공지"]
+# '마감되는 프로그램 알려줘'의 '프로그램'처럼 주제가 아닌 말: 이 말만 남으면 주제 없는 질문으로 본다
+GENERIC_TOPIC = {"프로그램", "행사", "활동", "프로그램들", "모집", "공고", "대회", "신청서", "일정"}
 
 # 검색에 도움이 안 되는 말 (질문 말투)
 STOP = ["알려줘", "알려주세요", "알려 줘", "언제야", "언제까지", "언제", "어떻게", "어디서", "어디",
@@ -35,7 +37,9 @@ STOP = ["알려줘", "알려주세요", "알려 줘", "언제야", "언제까지
 
 def _clean(text: str) -> str:
     text = (text or "").lower()
-    return re.sub(r"[^0-9a-z가-힣]+", " ", text)
+    text = re.sub(r"[^0-9a-z가-힣]+", " ", text)
+    # 'ai빌더스'처럼 영어와 한글이 붙어 있으면 떼어 준다 (영문 제목 'AI Builders'와 맞추기 위해)
+    return re.sub(r"(?<=[a-z])(?=[가-힣])|(?<=[가-힣])(?=[a-z])", " ", text)
 
 
 def grams(text: str):
@@ -71,17 +75,73 @@ SYNONYMS = [
     ["학식", "학생식당"],
     ["근로장학", "근로학생"],
     ["수강정정", "수강변경"],
+    # 영어로 적힌 공지 제목 ↔ 학생이 한글로 쓰는 말 (로마자 발음 비교로 못 잡는 것까지 같이 묶는다)
+    ["빌더스", "빌더", "builders", "builder"], ["챌린지", "challenge"], ["에이아이", "ai"],
+    ["챗봇", "chatbot"], ["해커톤", "hackathon"], ["아이디어톤", "ideathon"], ["메이커톤", "makeathon"],
+    ["멘토링", "mentoring"], ["인턴", "인턴십", "intern", "internship"],
+    ["마이크로디그리", "microdegree"], ["드림클래스", "dreamclass"],
+    ["오리엔테이션", "ot", "오티"], ["역량관리시스템", "scm", "학생역량관리시스템"],
+    ["종합정보시스템", "종정시", "his"], ["총학생회", "총학"], ["오픽", "opic"], ["토플", "toefl"], ["텝스", "teps"],
+    ["프로그래밍", "programming"], ["코딩", "coding"],
 ]
 
 
 def expand(q: str) -> str:
-    """질문에 같은 뜻 말이 있으면 묶음의 다른 말을 뒤에 붙인다."""
-    low = (q or "").lower().replace(" ", "")
+    """질문에 같은 뜻 말이 있으면 묶음의 다른 말을 뒤에 붙인다. (영문 말은 낱말 단위로만 비교)"""
+    low = _clean(q).replace(" ", "")
+    toks = set(_clean(q).split())
     add = []
     for group in SYNONYMS:
-        if any(w in low for w in group):
-            add += [w for w in group if w not in low and w not in add]
+        hit = any((w in toks) if w.isascii() else (w in low) for w in group)
+        if hit:
+            add += [w for w in group if w not in low and w not in toks and w not in add]
     return q + (" " + " ".join(add) if add else "")
+
+
+# ---- 한글로 적은 외래어 ↔ 영어 제목 (예: 빌더스 ↔ builders, 챌린지 ↔ challenge) ----
+# 한글을 대충 영어 자음 뼈대로 바꾸고(모음 뺌), 영어 낱말도 같은 식으로 뼈대를 만들어 비교한다.
+_INIT_MAP = dict(zip("ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ", ["k", "k", "n", "t", "t", "l", "m", "p", "p", "s", "s", "", "k", "k", "k", "k", "t", "p", ""]))
+_CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+_JONG = [""] + list("ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ")
+_JONG_MAP = {"ㄱ": "k", "ㄲ": "k", "ㄳ": "k", "ㄴ": "n", "ㄵ": "n", "ㄶ": "n", "ㄷ": "t", "ㄹ": "l", "ㄺ": "l", "ㄻ": "m",
+             "ㄼ": "l", "ㄽ": "l", "ㄾ": "l", "ㄿ": "p", "ㅀ": "l", "ㅁ": "m", "ㅂ": "p", "ㅄ": "p", "ㅅ": "t", "ㅆ": "t",
+             "ㅇ": "n", "ㅈ": "t", "ㅊ": "t", "ㅋ": "k", "ㅌ": "t", "ㅍ": "p", "ㅎ": ""}
+
+
+def hangul_skeleton(word: str) -> str:
+    out = []
+    for ch in word:
+        o = ord(ch) - 0xAC00
+        if 0 <= o < 11172:
+            out.append(_INIT_MAP.get(_CHO[o // 588], ""))
+            out.append(_JONG_MAP.get(_JONG[o % 28], ""))
+        elif ch.isascii() and ch.isalnum():
+            out.append(latin_skeleton(ch))
+    return "".join(out)
+
+
+def latin_skeleton(word: str) -> str:
+    w = word.lower()
+    for a, b in (("ph", "p"), ("ch", "k"), ("sh", "s"), ("th", "t"), ("ck", "k"), ("qu", "k")):
+        w = w.replace(a, b)
+    w = w.translate(str.maketrans("cgjqxzdbvfr", "kkkkkstpppl"))
+    return re.sub(r"[aeiouyhw]", "", w)
+
+
+def _edit1(a: str, b: str) -> bool:
+    """두 글자열이 글자 하나 끼우기·빼기·바꾸기로 같아지는가 (길이 4 이상일 때만 의미 있음)"""
+    if a == b:
+        return True
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    if len(a) == len(b):
+        return a[i + 1:] == b[i + 1:]
+    return a[i:] == b[i + 1:]
 
 
 def query_grams(q: str):
@@ -124,9 +184,46 @@ class Searcher:
             for g, c in tf.items():
                 self.index[g].append((i, c))
             self.lens.append(sum(tf.values()))
+        # 영어 제목 낱말 사전 (한글 외래어 질문을 영어 제목과 이어 주는 데 씀)
+        freq = Counter(w for d in self.docs for w in set(re.findall(r"[a-z]{4,}", (d["title"] or "").lower())))
+        self.latin = defaultdict(list)
+        for w, c in freq.items():
+            self.latin[latin_skeleton(w)].append((c, w))
+        self.title_text = " ".join(_clean(d["title"]) for d in self.docs)
         self.avg = sum(self.lens) / max(1, len(self.lens))
         n = len(self.docs)
         self.idf = {g: math.log(1 + (n - len(p) + 0.5) / (len(p) + 0.5)) for g, p in self.index.items()}
+
+    def phonetic(self, q: str) -> str:
+        """질문의 한글 외래어(빌더스 …)와 발음이 비슷한 영어 제목 낱말을 찾아 붙일 말로 돌려준다.
+        이미 한글 제목에 나오는 낱말(신청·챌린지 …)은 건드리지 않고, 뼈대가 똑같은 낱말을 먼저 쓴다."""
+        add = []
+        for w in _clean(q).split():
+            if len(w) < 3 or not re.search(r"[가-힣]", w) or w in self.title_text:
+                continue
+            sk = hangul_skeleton(w)
+            if len(sk) < 4:
+                continue
+            exact = [x for _, x in sorted(self.latin.get(sk, []), reverse=True)]
+            if exact:
+                found = exact[:2]
+            elif len(sk) >= 6:
+                near = [(c, x) for k, lst in self.latin.items() if abs(len(k) - len(sk)) <= 1 and _edit1(sk, k) for c, x in lst]
+                found = [x for _, x in sorted(near, reverse=True)[:1]]
+            else:
+                found = []
+            add += [x for x in found if x not in add]
+        return " ".join(add)
+
+    def relevance(self, question: str) -> float:
+        """질문과 가장 잘 맞는 공지가 '질문 조각을 얼마나 많이 채웠는지'(0~1 근처).
+        BM25 최고점을 '질문 조각이 전부 알맞게 맞았을 때의 최대 점수'로 나눈 값. 잡담·무관한 질문은 낮게 나온다."""
+        qg = Counter(query_grams(expand(question)))
+        scores = self._bm25(qg)
+        if not scores:
+            return 0.0
+        pot = sum(self.idf.get(g, 0) * min(n, 2) * (K1 + 1) for g, n in qg.items())
+        return max(scores.values()) / pot if pot else 0.0
 
     @staticmethod
     def kind(d) -> str:
@@ -179,25 +276,40 @@ class Searcher:
         if board:
             question = question.replace(board, " ")
             allowed = {i for i, d in enumerate(self.docs) if d["board"] == board}
-        intent = open_intent(question)
+        intent = open_intent(question, today)
         if intent:
-            topic = question
+            topic = TIME_WORDS.sub(" ", question) if intent["lo"] else question
             for w in sorted(OPEN_STOP, key=len, reverse=True):
                 topic = topic.replace(w, " ")
-            if not [w for w in _clean(_strip_stop(topic)).split() if len(w) >= 2]:
-                return self._open_list(today, k, allowed, intent["window"])
+            if intent["lo"]:  # '오늘 마감'·'이번 주 안에' → 마감일이 그 범위인 공지만 대상으로 삼는다
+                allowed = {i for i in (allowed if allowed is not None else range(len(self.docs)))
+                           if self._ends_between(self.docs[i], intent["lo"], intent["hi"])}
+                if not allowed:
+                    return []
+            if not [w for w in _clean(_strip_stop(topic)).split() if len(w) >= 2 and w not in GENERIC_TOPIC]:
+                return self._open_list(today, k, allowed, intent["window"], intent["lo"] is not None)
             question = topic
         return self._search(question, k, today, allowed, intent)
 
-    def _open_list(self, today, k, allowed, window):
-        """주제 없이 '지금 신청 받는 것'을 물을 때: 진행 중 → 곧 시작 순, 마감이 빠른 것부터."""
+    @staticmethod
+    def _ends_between(d, lo, hi):
+        p = d["period"]
+        if p.get("title_closed") or not p.get("end"):
+            return False
+        return lo <= p["end"] <= hi
+
+    def _open_list(self, today, k, allowed, window, by_deadline=False):
+        """주제 없이 '지금 신청 받는 것'을 물을 때: 진행 중 → 곧 시작 순, 마감이 빠른 것부터.
+        by_deadline: 마감일 범위로 이미 걸러진 글(allowed)을 마감 빠른 순으로 모두 돌려준다."""
         rows = []
         for i, d in enumerate(self.docs):
             if allowed is not None and i not in allowed:
                 continue
             st = status(d["period"], today)
             end, start = d["period"]["end"], d["period"]["start"]
-            if st == "open" or (st == "upcoming" and start and (start - today).days <= 7):
+            if by_deadline and end and st != "closed":
+                rows.append(((False, end), i))
+            elif st == "open" or (st == "upcoming" and start and (start - today).days <= 7):
                 if window and (end - today).days > window:
                     continue
                 rows.append(((st != "open", end), i))
@@ -205,7 +317,8 @@ class Searcher:
         return [self._hit(i, 1.0, today) for _, i in rows[:k]]
 
     def _search(self, question, k, today, allowed, intent):
-        question = expand(question)
+        ph = self.phonetic(question)
+        question = expand(question) + (" " + ph if ph else "")
         qg = Counter(query_grams(question))
         if not qg:
             return []

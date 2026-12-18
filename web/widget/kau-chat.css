@@ -106,27 +106,32 @@
   .kc-input { font-size: 16px; } /* iPhone 자동 확대 방지 */
 }
 
-/* 학교 느낌 테마: 루트에 kc-kau 클래스를 붙이면 적용 (남색 머리띠, 하늘색 포인트, 덜 둥근 모서리, 유리 효과 없음) */
-.kc.kc-kau { --kc-accent: #0a2f6b; --kc-link: #0a4aa6; --kc-glass: #fff; --kc-bot-bg: #fff; --kc-ref-bg: #dbe8fb;
-  --kc-fill: #eef3fb; --kc-line: #d5deec; --kc-input-bg: #fff;
-  background: #f3f6fb; border-radius: 14px; border: 1px solid var(--kc-line); -webkit-backdrop-filter: none; backdrop-filter: none;
-  box-shadow: 0 6px 24px rgba(10, 47, 107, .12); }
-.kc-kau .kc-head { background: #0a2f6b; color: #fff; border-bottom: 3px solid #00a3e0; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.kc-kau .kc-sub { color: rgba(255, 255, 255, .78); }
-.kc-kau .kc-logo { background: #fff; color: #0a2f6b; box-shadow: none; border-radius: 8px; }
-.kc-kau .kc-close { background: rgba(255, 255, 255, .16); color: #fff; }
-.kc-kau .kc-msg { border-radius: 12px; }
-.kc-kau .kc-me { background: #0a2f6b; border-bottom-right-radius: 3px; }
-.kc-kau .kc-bot { border: 1px solid var(--kc-line); border-bottom-left-radius: 3px; box-shadow: none; }
-.kc-kau .kc-chip { background: #fff; border: 1px solid var(--kc-line); color: #0a2f6b; border-radius: 8px; }
-.kc-kau .kc-chip:hover { border-color: #00a3e0; background: #fff; }
-.kc-kau .kc-src { border-radius: 8px; background: #f7f9fd; border: 1px solid var(--kc-line); }
-.kc-kau .kc-src:hover { border-color: #00a3e0; background: #f7f9fd; }
-.kc-kau .kc-num { border-radius: 5px; background: #0a2f6b; }
-.kc-kau .kc-st { color: #0a2f6b; }
-.kc-kau .kc-img { background: #fff8ec; border-color: #f3dcb0; }
-.kc-kau .kc-form { background: #fff; }
-.kc-kau .kc-input { border-radius: 8px; }
-.kc-kau .kc-input:focus { border-color: #00a3e0; box-shadow: 0 0 0 3px rgba(0, 163, 224, .2); }
-.kc-kau .kc-send { border-radius: 8px; background: #0a2f6b; }
-@media (prefers-color-scheme: dark) { .kc.kc-kau { --kc-text: #1c1c1e; --kc-sub: #6e6e73; --kc-bot-bg: #fff; } .kc-kau .kc-st, .kc-kau .kc-chip { color: #0a2f6b; } }
+/* 학교 홈페이지 느낌 테마: 루트에 kc-kau 클래스를 붙이면 적용 (짙은 남색 바탕, 흰 말풍선, 금색 포인트, 밝은 파랑 단추) */
+.kc.kc-kau { --kc-navy: #0a205d; --kc-navy2: #10307f; --kc-gold: #c9a65a; --kc-blue: #3d69cf;
+  --kc-accent: #3d69cf; --kc-link: #0a205d; --kc-text: #14213d; --kc-sub: #5b6785;
+  --kc-bot-bg: #fff; --kc-bot-line: transparent; --kc-ref-bg: #e4ebfa; --kc-fill: #eef2fa; --kc-line: #d5ddee; --kc-input-bg: #fff;
+  background: var(--kc-navy); border: 0; border-radius: 18px; -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 0 10px 36px rgba(10, 32, 93, .35); }
+.kc-kau .kc-head { background: var(--kc-navy); color: #fff; border-bottom: 1px solid rgba(255, 255, 255, .14); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.kc-kau .kc-title { font-weight: 700; }
+.kc-kau .kc-sub { color: rgba(255, 255, 255, .72); }
+.kc-kau .kc-logo { background: #fff; color: var(--kc-navy); box-shadow: none; border-radius: 10px; }
+.kc-kau .kc-close { background: rgba(255, 255, 255, .14); color: #fff; }
+.kc-kau .kc-log { background: var(--kc-navy); }
+.kc-kau .kc-msg { border-radius: 16px; }
+.kc-kau .kc-me { background: var(--kc-gold); color: #1a1405; font-weight: 500; border-bottom-right-radius: 4px; }
+.kc-kau .kc-bot { border: 0; border-bottom-left-radius: 4px; box-shadow: none; }
+.kc-kau .kc-chip { background: transparent; border: 1px solid rgba(255, 255, 255, .45); color: #fff; }
+.kc-kau .kc-chip:hover { background: rgba(255, 255, 255, .12); border-color: var(--kc-gold); }
+.kc-kau .kc-src { border-radius: 10px; background: #f4f7fd; border: 1px solid var(--kc-line); }
+.kc-kau .kc-src:hover { border-color: var(--kc-blue); background: #f4f7fd; }
+.kc-kau .kc-num { border-radius: 6px; background: var(--kc-navy); }
+.kc-kau .kc-st { color: var(--kc-navy); }
+.kc-kau .kc-img { background: #fff7e6; border-color: #ecd8a8; }
+.kc-kau .kc-img .kc-num { background: #a8832f; }
+.kc-kau .kc-form { background: var(--kc-navy); border-top: 1px solid rgba(255, 255, 255, .14); }
+.kc-kau .kc-input { border: 0; border-radius: 999px; }
+.kc-kau .kc-input:focus { box-shadow: 0 0 0 3px rgba(201, 166, 90, .55); }
+.kc-kau .kc-send { background: var(--kc-gold); color: #1a1405; }
+.kc-kau .kc-dots i { background: #9aa6bd; }
+.kc-fab.kc-kau { background: var(--kc-blue, #3d69cf); }

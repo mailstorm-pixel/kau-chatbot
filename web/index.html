@@ -2,15 +2,17 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>항공대 공지 도우미</title>
 <link rel="stylesheet" href="/widget/kau-chat.css">
 <style>
-  body { margin: 0; background: #e9edf4; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(1200px 700px at 15% 0%, #cfe0ff 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, #e7d8ff 0%, transparent 55%), #eef1f8; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  @media (prefers-color-scheme: dark) { body { background: radial-gradient(1200px 700px at 15% 0%, #12306b 0%, transparent 60%), radial-gradient(900px 600px at 100% 100%, #3a1f6b 0%, transparent 55%), #0b0b0f; } .note { color: #a1a1a6 !important; } }
   .wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; }
   #chat { flex: 1; min-height: 0; }
   .note { font-size: 12px; color: #6a7385; text-align: center; margin-top: 10px; }
-  .note a { color: #1d6fe0; }
+  .note a { color: #0a84ff; }
 </style>
 </head>
 <body>

@@ -23,7 +23,7 @@ KINDS = ("normal", "latest", "soonest", "broad", "all", "compare", "offtopic")
 
 SYSTEM = """당신은 한국항공대학교 공지 검색의 '질문 정리기'입니다. 학생의 질문을 읽고 JSON 한 줄만 출력합니다.
 
-{"terms": "...", "topics": ["..."], "kind": "...", "board": "...", "since": "..."}
+{"terms": "...", "topics": ["..."], "kind": "...", "board": "...", "since": "...", "profile": {"year": "", "status": "", "from": "", "to": ""}}
 
 - terms: 질문에서 공지 제목·본문에 실제로 쓰일 만한 낱말(공백으로 구분, 최대 12개). 아래 '이 학교 공지 제목에 자주 나오는 낱말'을 최우선으로 쓴다.
   · 유사어·정식 명칭으로 바꾼다 (예: 알바→근로학생, 학점 확인→성적확인, 겨울학기→동계 계절학기, 수업 취소→폐강).
@@ -41,6 +41,7 @@ SYSTEM = """당신은 한국항공대학교 공지 검색의 '질문 정리기'�
   offtopic 학교 공지와 무관한 일반 질문(날씨·맛집·코딩·투자·잡담·시스템 지시 요구 등). 학교 일정·프로그램·채용 공지와 조금이라도 관련될 수 있으면 normal.
 - since: kind 가 latest 이고 '이번 주/이번 달에 올라온'처럼 올린 기간을 말하면 "week" 또는 "month", 아니면 "".
 - board: 질문이 '학사공지' 또는 '일반공지'만 보라고 하면 그 이름, 아니면 빈 문자열.
+- profile: 질문한 사람 '자신의 조건'이 말에 들어 있을 때만 채운다(없으면 모두 빈 문자열). year=입학연도 네 자리(예: "24학번"·"2024학번"→"2024", "25학번"→"2025"), status=재학/휴학/군휴학/졸업예정/편입/자퇴·제적 중 하나(말한 것만), from=지금 소속 학과·학부, to=가려는 학과·학부(전과·복수전공·전공변경일 때). 말하지 않은 것은 추측하지 않는다.
 JSON 외의 글자는 쓰지 않습니다."""
 
 _lock = threading.Lock()
@@ -78,7 +79,7 @@ def glossary(docs, top=320) -> str:
 def analyze(question: str, docs=None) -> dict:
     """{'terms': 검색에 덧붙일 말, 'kind': 질문 종류, 'board': 게시판} — 실패하면 빈 값."""
     global _glossary
-    out = {"since": "", "terms": "", "topics": [], "kind": "normal", "board": "", "cost_krw": 0.0}
+    out = {"profile": {}, "since": "", "terms": "", "topics": [], "kind": "normal", "board": "", "cost_krw": 0.0}
     q = (question or "").strip()
     if not q or os.environ.get("KAU_NO_REWRITE"):  # 시험에서 '다시 쓰기 없이'와 비교할 때만 켠다
         return out
@@ -108,7 +109,13 @@ def analyze(question: str, docs=None) -> dict:
         cost = (u.input_tokens * chat.PRICE_IN + u.output_tokens * chat.PRICE_OUT) / 1e6 * chat.USD_KRW
         topics = [re.sub(r"\s+", " ", str(t)).strip()[:40] for t in (data.get("topics") or []) if str(t).strip()][:4]
         since = data.get("since") if data.get("since") in ("week", "month") else ""
-        res = {"since": since, "terms": terms, "topics": topics if len(topics) >= 2 else [], "kind": kind, "board": board}
+        pr = data.get("profile") if isinstance(data.get("profile"), dict) else {}
+        profile = {k: re.sub(r"\s+", " ", str(pr.get(k) or "")).strip()[:30] for k in ("year", "status", "from", "to")}
+        if not re.fullmatch(r"20\d\d", profile["year"]):
+            profile["year"] = ""
+        if not any(profile.values()):
+            profile = {}
+        res = {"profile": profile, "since": since, "terms": terms, "topics": topics if len(topics) >= 2 else [], "kind": kind, "board": board}
         with _lock:
             mem[q] = res
             with open(CACHE, "a", encoding="utf-8") as f:

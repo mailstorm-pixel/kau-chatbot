@@ -105,3 +105,28 @@
   .kc { border-radius: 0; }
   .kc-input { font-size: 16px; } /* iPhone 자동 확대 방지 */
 }
+
+/* 학교 느낌 테마: 루트에 kc-kau 클래스를 붙이면 적용 (남색 머리띠, 하늘색 포인트, 덜 둥근 모서리, 유리 효과 없음) */
+.kc.kc-kau { --kc-accent: #0a2f6b; --kc-link: #0a4aa6; --kc-glass: #fff; --kc-bot-bg: #fff; --kc-ref-bg: #dbe8fb;
+  --kc-fill: #eef3fb; --kc-line: #d5deec; --kc-input-bg: #fff;
+  background: #f3f6fb; border-radius: 14px; border: 1px solid var(--kc-line); -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 0 6px 24px rgba(10, 47, 107, .12); }
+.kc-kau .kc-head { background: #0a2f6b; color: #fff; border-bottom: 3px solid #00a3e0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.kc-kau .kc-sub { color: rgba(255, 255, 255, .78); }
+.kc-kau .kc-logo { background: #fff; color: #0a2f6b; box-shadow: none; border-radius: 8px; }
+.kc-kau .kc-close { background: rgba(255, 255, 255, .16); color: #fff; }
+.kc-kau .kc-msg { border-radius: 12px; }
+.kc-kau .kc-me { background: #0a2f6b; border-bottom-right-radius: 3px; }
+.kc-kau .kc-bot { border: 1px solid var(--kc-line); border-bottom-left-radius: 3px; box-shadow: none; }
+.kc-kau .kc-chip { background: #fff; border: 1px solid var(--kc-line); color: #0a2f6b; border-radius: 8px; }
+.kc-kau .kc-chip:hover { border-color: #00a3e0; background: #fff; }
+.kc-kau .kc-src { border-radius: 8px; background: #f7f9fd; border: 1px solid var(--kc-line); }
+.kc-kau .kc-src:hover { border-color: #00a3e0; background: #f7f9fd; }
+.kc-kau .kc-num { border-radius: 5px; background: #0a2f6b; }
+.kc-kau .kc-st { color: #0a2f6b; }
+.kc-kau .kc-img { background: #fff8ec; border-color: #f3dcb0; }
+.kc-kau .kc-form { background: #fff; }
+.kc-kau .kc-input { border-radius: 8px; }
+.kc-kau .kc-input:focus { border-color: #00a3e0; box-shadow: 0 0 0 3px rgba(0, 163, 224, .2); }
+.kc-kau .kc-send { border-radius: 8px; background: #0a2f6b; }
+@media (prefers-color-scheme: dark) { .kc.kc-kau { --kc-text: #1c1c1e; --kc-sub: #6e6e73; --kc-bot-bg: #fff; } .kc-kau .kc-st, .kc-kau .kc-chip { color: #0a2f6b; } }

@@ -106,6 +106,32 @@
       box.innerHTML = html;
     }
 
+    function addFeedback(box, q, r) {
+      var row = el('div', 'kc-fb', '<span class="kc-fbq">답이 도움이 됐나요?</span>' +
+        '<button type="button" class="kc-fbb" data-r="up" aria-label="도움이 됐어요">👍</button>' +
+        '<button type="button" class="kc-fbb" data-r="down" aria-label="틀렸거나 아쉬워요">👎</button>');
+      box.appendChild(row);
+      function send(rating, comment) {
+        fetch(api + '/api/feedback', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating: rating, comment: comment || '', question: q, answer: r.answer || '', kind: r.kind || '',
+            sources: (r.sources || []).map(function (s) { return s.title; }) })
+        }).catch(function () {});
+      }
+      row.onclick = function (e) {
+        var b = e.target.closest('.kc-fbb'); if (!b) return;
+        var rating = b.getAttribute('data-r');
+        if (rating === 'up') { send('up'); row.innerHTML = '<span class="kc-fbq">고마워요! 기록했어요.</span>'; return; }
+        row.innerHTML = '<input class="kc-fbi" maxlength="200" placeholder="어떤 점이 틀렸나요? (선택)">' +
+          '<button type="button" class="kc-fbb kc-fbs">보내기</button>';
+        var inp = row.querySelector('.kc-fbi');
+        row.querySelector('.kc-fbs').onclick = function () {
+          send('down', inp.value); row.innerHTML = '<span class="kc-fbq">알려 줘서 고마워요. 더 나아지게 할게요.</span>';
+        };
+        row.onclick = null; inp.focus();
+      };
+    }
+
     function ask(q) {
       q = (q || '').trim();
       if (!q || btn.disabled) return;
@@ -124,6 +150,7 @@
         return res.json().then(function (j) { if (!res.ok) throw new Error(j.error || '오류'); return j; });
       }).then(function (r) {
         render(box, r);
+        if (!(r.kind === 'offtopic')) addFeedback(box, q, r);
         history.push({ role: 'user', content: q }, { role: 'assistant', content: r.answer });
       }).catch(function (e) {
         box.innerHTML = '<div class="kc-text">' + esc(e.message || '연결에 실패했어요.') + '</div>';

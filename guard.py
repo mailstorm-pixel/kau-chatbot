@@ -114,3 +114,19 @@ def clean_history(history, max_turns=4, max_chars=400):
         if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str):
             out.append({"role": m["role"], "content": m["content"][:max_chars]})
     return out
+
+
+_fb = defaultdict(deque)
+
+
+def check_feedback(ip, now=None, per_min=20):
+    """피드백(👍👎) 도배 방지: 접속 주소당 분당 20번까지. 질문 횟수 한도와는 따로 센다."""
+    now = now or time.time()
+    with _lock:
+        q = _fb[ip]
+        while q and now - q[0] > 60:
+            q.popleft()
+        if len(q) >= per_min:
+            return False
+        q.append(now)
+    return True

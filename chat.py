@@ -16,6 +16,7 @@ from datetime import date, datetime
 
 import academic
 import rewrite
+import verify
 from dates import DAYCALC_Q, calc_table, describe, open_intent
 from search import fuse_many, get_searcher
 
@@ -299,7 +300,10 @@ def answer(question: str, history=None, today: date = None) -> dict:
         text = "".join(b.text for b in resp.content if b.type == "text").strip()
         if resp.stop_reason == "refusal" or not text:
             text = "답을 만들지 못했어요. 아래 공지 원문을 확인해 주세요."
+        # 답 속 숫자·날짜가 AI 에게 보여 준 글에 실제로 있는지 코드로 확인 (0원). 없으면 답 끝에 확인 요청 한 줄
+        text, unverified = verify.annotate(text, docs + "\n" + when_note + "\n" + hist_note, today, question)
         result["answer"] = text
+        result["unverified"] = unverified
         cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text) if 0 < int(n) <= len(shown)})
         if not cited:  # 번호를 안 붙였으면 가장 관련 높은 공지들을 보여 준다
             cited = [i + 1 for i, h in enumerate(shown) if h["kind"] == "text"][:3]

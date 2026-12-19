@@ -13,7 +13,7 @@ SET = sys.argv[sys.argv.index("--set") + 1] if "--set" in sys.argv else "questio
 d = json.load(open(os.path.join(HERE, SET), encoding="utf-8")); today = date.fromisoformat(d["today"])
 S = get_searcher(); rows = []
 for q in d["questions"]:
-    query = q["question"]
+    query = chat._search_query(q["question"], q.get("history")) if q.get("history") else q["question"]
     rw, kind, intent, listing, by_deadline, n_text, hits = chat.retrieve(query, today)
     text_hits = [h for h in hits if h["kind"] == "text"][:n_text]
     cut = hits.index(text_hits[-1]) if text_hits else len(hits)

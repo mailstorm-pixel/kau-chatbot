@@ -123,3 +123,39 @@ def analyze(question: str, docs=None) -> dict:
         return dict(out, **res, cost_krw=round(cost, 3))
     except Exception:
         return out
+
+
+# ---------------------------------------------------------------------------
+# 이어 묻기: 앞 대화를 반영해 '그건 마감 언제야?' 를 '2027학년도 전과 신청 마감은 언제야?' 처럼 완결된 질문으로 바꾼다
+FOLLOW_SYSTEM = """당신은 학교 공지 챗봇의 '이어 묻기 정리기'입니다. [앞 대화]와 [새 질문]을 보고, 새 질문이 앞 대화를 이어서 묻는 것(그거·거기·그럼·아까·대상은?·마감은? 처럼 말이 생략된 질문)이면 앞 대화의 주제·학번·학과·상태 같은 조건을 살려 혼자서도 뜻이 통하는 한 문장으로 고쳐 씁니다. 새 질문이 이미 혼자서 뜻이 통하거나 다른 주제로 바뀐 것이면 새 질문을 그대로 씁니다. 앞 대화에 없는 내용은 지어내지 않습니다. 반드시 'Q: ' 로 시작하는 한 줄만 출력합니다."""
+_fmem = {}
+
+
+def standalone(question: str, history) -> tuple:
+    """(완결된 질문, 비용 원). 앞 대화가 없거나 실패하면 (원래 질문, 0)."""
+    q = (question or "").strip()
+    turns = [m for m in (history or []) if m.get("role") in ("user", "assistant") and m.get("content")][-4:]
+    if not q or not turns or os.environ.get("KAU_NO_REWRITE") or os.environ.get("KAU_NO_FOLLOW"):
+        return q, 0.0
+    ctx = "\n".join(("학생: " if m["role"] == "user" else "챗봇: ") + str(m["content"])[:400].replace("\n", " ") for m in turns)
+    key = ctx + "||" + q
+    if key in _fmem:
+        return _fmem[key], 0.0
+    try:
+        import chat
+        if not chat.has_key():
+            return q, 0.0
+        r = chat._client().messages.create(
+            model=MODEL, max_tokens=200, system=FOLLOW_SYSTEM,
+            messages=[{"role": "user", "content": f"[앞 대화]\n{ctx}\n\n[새 질문]\n{q[:300]}"}])
+        text = "".join(b.text for b in r.content if b.type == "text")
+        m = re.search(r"Q:\s*(.+)", text)
+        out = m.group(1).strip().strip('"')[:300] if m else q
+        if len(out) < 4:
+            out = q
+        u = r.usage
+        cost = (u.input_tokens * chat.PRICE_IN + u.output_tokens * chat.PRICE_OUT) / 1e6 * chat.USD_KRW
+        _fmem[key] = out
+        return out, round(cost, 3)
+    except Exception:
+        return q, 0.0

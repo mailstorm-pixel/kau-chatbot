@@ -26,7 +26,11 @@ K1, B = 1.2, 0.75
 STATUS_FACTOR = {"open": 1.0, "upcoming": 0.8, "unknown": 0.6, "closed": 0.45}
 BOARDS = ["학사공지", "일반공지"]
 # '마감되는 프로그램 알려줘'의 '프로그램'처럼 주제가 아닌 말: 이 말만 남으면 주제 없는 질문으로 본다
-GENERIC_TOPIC = {"프로그램", "행사", "활동", "프로그램들", "모집", "공고", "대회", "신청서", "일정"}
+GENERIC_TOPIC = {"신청", "지원", "공지", "프로그램", "행사", "활동", "프로그램들", "모집", "공고", "대회", "신청서", "일정"}
+
+# '가장 최근 공지' 질문에서 주제가 아닌 말
+RECENT_STOP = ["이번 달", "이번달", "이번 주", "이번주", "보여줘", "보여 줘", "만 ", "가장 최근에", "가장 최근", "제일 최근", "최근에", "최근", "최신", "방금", "새로", "올라온", "올라왔", "올린",
+               "뭐야", "뭐지", "알려줘", "보여줘", "가장", "제일", "무슨", "있어", "있나요"]
 
 # 검색에 도움이 안 되는 말 (질문 말투)
 STOP = ["알려줘", "알려주세요", "알려 줘", "언제야", "언제까지", "언제", "어떻게", "어디서", "어디",
@@ -264,7 +268,34 @@ class Searcher:
             age = 3650
         return 0.45 + 0.55 * math.exp(-max(age, 0) / 365)  # 1년 지나면 약 0.65배
 
-    def search(self, question: str, k: int = 8, today: date = None):
+    def latest(self, question: str, k: int = 8, today: date = None, board=None, since=""):
+        """'가장 최근에 올라온 …' 질문: 올린 날짜가 가장 새로운 순서로 돌려준다. 질문에 주제 말이 있으면
+        그 주제와 맞는 글 중에서, 없으면 (게시판 안의) 전체에서 고른다."""
+        today = today or date.today()
+        allowed = None
+        topic = question
+        for b in BOARDS:
+            if b in topic:
+                board = board or b
+                topic = topic.replace(b, " ")
+        for w in sorted(RECENT_STOP, key=len, reverse=True):
+            topic = topic.replace(w, " ")
+        words = [w for w in _clean(_strip_stop(topic)).split() if len(w) >= 2 and w not in GENERIC_TOPIC]
+        pool = [i for i, d in enumerate(self.docs) if (not board or d["board"] == board)
+                and (d["posted_at"] or "") <= today.isoformat()]
+        if since:  # '이번 주/이번 달에 올라온'
+            lo = (today - timedelta(days=7)) if since == "week" else today.replace(day=1)
+            pool = [i for i in pool if (self.docs[i]["posted_at"] or "") >= lo.isoformat()]
+        if words:
+            qg = Counter(query_grams(expand(topic)))
+            sc = self._bm25(qg, set(pool))
+            if sc:
+                best = max(sc.values())
+                pool = [i for i in pool if sc.get(i, 0) >= best * 0.45]
+        pool.sort(key=lambda i: (self.docs[i]["posted_at"] or "", self.docs[i]["post_id"]), reverse=True)
+        return [self._hit(i, 1.0, today) for i in pool[:k]]
+
+    def search(self, question: str, k: int = 8, today: date = None, force_open: bool = False):
         """질문과 맞는 공지를 점수순으로 돌려준다.
         - '학사공지에서 …'처럼 게시판을 말하면 그 게시판에서만 찾는다.
         - '지금 신청 가능한 …', '일주일 안에 마감되는 …' 같은 질문이면 신청 기간(자동 추정)을 보고
@@ -277,6 +308,8 @@ class Searcher:
             question = question.replace(board, " ")
             allowed = {i for i, d in enumerate(self.docs) if d["board"] == board}
         intent = open_intent(question, today)
+        if force_open and not intent:  # 너무 넓은 질문('장학금'): 지금 신청 가능한 것을 먼저 보여 주려고 '지금 신청 가능' 질문처럼 다룬다
+            intent = {"window": None, "lo": None, "hi": None}
         if intent:
             topic = TIME_WORDS.sub(" ", question) if intent["lo"] else question
             for w in sorted(OPEN_STOP, key=len, reverse=True):
@@ -362,6 +395,29 @@ class Searcher:
             cut = titled[0] * 0.85
             out = [(s, i) for s, i in out if i in in_title or s >= cut]
         return [self._hit(i, s, today) for s, i in out[:k]]
+
+
+def fuse_many(lists, k, c=6):
+    """여러 검색 결과를 순위로 합친다. lists: [(가중치, 결과목록), …]"""
+    score, hit = {}, {}
+    for w, lst in lists:
+        for r, h in enumerate(lst):
+            key = (h["board"], h["post_id"])
+            score[key] = score.get(key, 0.0) + w / (c + r)
+            hit.setdefault(key, h)
+    return [hit[key] for key in sorted(score, key=score.get, reverse=True)[:k]]
+
+
+def fuse(a, b, k, wb=1.2, c=6):
+    """두 검색 결과(원래 질문 / 다시 쓴 낱말)를 순위로 합친다 (RRF: 1/(c+순위)를 더함, 어느 쪽 점수 크기에도 안 휘둘림).
+    둘 다에서 위쪽인 글이 가장 위로, 한쪽에서만 아주 위쪽인 글도 상위에 남는다."""
+    score, hit = {}, {}
+    for w, lst in ((1.0, a), (wb, b)):
+        for r, h in enumerate(lst):
+            key = (h["board"], h["post_id"])
+            score[key] = score.get(key, 0.0) + w / (c + r)
+            hit.setdefault(key, h)
+    return [hit[key] for key in sorted(score, key=score.get, reverse=True)[:k]]
 
 
 _searcher = None

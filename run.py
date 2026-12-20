@@ -14,6 +14,7 @@ import json
 import sys
 
 from collectors import all_collectors
+from collectors.base import ListItem
 from storage import SQLiteStore
 
 
@@ -26,6 +27,7 @@ def collect(col, store, pages, recheck):
     recheck=False: 이미 저장된 글은 상세 페이지를 열지 않음 (전체 수집)
     recheck=True : 저장된 글도 다시 열어 해시를 비교 (새 글만 수집 모드)
     """
+    listed = {}  # 이번에 목록에서 본 글 {글번호: (게시일, 고정 여부)} — 지워진 글 찾는 데 쓴다
     seen = set()  # 고정 공지가 페이지마다 반복되므로 글번호로 한 번만 처리
     count = {"new": 0, "updated": 0, "same": 0, "skipped": 0, "error": 0}
     for page in pages:
@@ -42,6 +44,7 @@ def collect(col, store, pages, recheck):
             if it.post_id in seen:
                 continue
             seen.add(it.post_id)
+            listed[it.post_id] = (it.posted_at, it.pinned)
             if not recheck and store.has(col.source, col.board, it.post_id):
                 count["skipped"] += 1
                 continue
@@ -56,6 +59,7 @@ def collect(col, store, pages, recheck):
             if result != "same":
                 log(f"  [{result}] {n.posted_at} {n.title[:40]}")
         log(f"  - {col.board} {page}페이지 끝 {count}")
+    count["listed"] = listed
     return count
 
 
@@ -112,6 +116,23 @@ def main():
         log(f"\n[{col.board}] {a.mode} 시작")
         c = collect(col, store, pages, recheck=(a.mode == "update"))
         errors += c["error"]
+        if a.mode == "update" and not c["error"] and c["listed"]:  # 목록을 빠짐없이 읽었을 때만 지워진 글을 찾는다
+            dates = [d for d, pin in c["listed"].values() if d and not pin]
+            if dates:
+                cand = store.missing(col.source, col.board, set(c["listed"]), min(dates))
+                gone = []
+                for pid, title, url in cand[:30]:  # 목록에 없다고 바로 지우지 않고, 원문 주소를 직접 열어 정말 없는지 확인한다
+                    try:
+                        n = col.get_notice(ListItem(board=col.board, post_id=pid, url=url, title=title))
+                        if (n.title or "").strip() or (n.body or "").strip():
+                            continue  # 아직 있음 (목록 순서·쪽수 때문에 안 보였을 뿐)
+                    except Exception as e:
+                        if "404" not in str(e) and "찾을 수 없" not in str(e):
+                            continue  # 네트워크 오류 등은 '지워짐'으로 보지 않는다
+                    gone.append(pid)
+                if gone:
+                    store.mark_removed(col.source, col.board, gone)
+                    log(f"  [지워진 글] 학교 사이트에서 사라진 글 {len(gone)}개를 검색에서 뺐어요: {gone}")
         log(f"[{col.board}] 끝: 새 글 {c['new']}, 고친 글 {c['updated']}, 그대로 {c['same']}, 실패 {c['error']}")
 
     if a.mode == "test":

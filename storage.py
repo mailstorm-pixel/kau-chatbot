@@ -12,6 +12,7 @@ DB 를 쓰고 읽는 곳은 이 파일 하나로 모은다.
   같은 모양의 Store 를 하나 더 만들고 여기서 바꿔 끼우면 된다. search.py·chat.py 는 안 바뀐다.
 """
 import json
+from datetime import datetime
 import os
 import sqlite3
 from collections import defaultdict
@@ -54,7 +55,8 @@ def load_documents(path: str = None):
                 att[(r["source"], r["board"], r["post_id"])].append(
                     f"[첨부: {r['name']}]\n{(r['text'] or '')[:ATTACH_PER_FILE]}")
         docs = []
-        for r in db.execute("SELECT * FROM notices"):
+        has_rm = _has_column(db, "notices", "removed_at")
+        for r in db.execute("SELECT * FROM notices" + (" WHERE removed_at IS NULL" if has_rm else "")):  # 학교 사이트에서 지워진 글은 뺀다
             d = dict(r)
             key = (d["source"], d["board"], d["post_id"])
             d["body"] = d["body"] or ""
@@ -69,11 +71,15 @@ def load_documents(path: str = None):
         db.close()
 
 
+def _has_column(db, table, col):
+    return any(r[1] == col for r in db.execute(f"PRAGMA table_info({table})"))
+
+
 def data_version(path: str = None) -> str:
     """내용이 바뀌었는지 알아보는 짧은 표시. 새 글·고친 글·새 OCR/첨부 글자가 들어오면 달라진다."""
     db = connect(path)
     try:
-        parts = [str(db.execute("SELECT COUNT(*), MAX(collected_at), MAX(updated_at) FROM notices").fetchone()[:])]
+        parts = [str(db.execute("SELECT COUNT(*), MAX(collected_at), MAX(updated_at)" + (", COUNT(removed_at)" if _has_column(db, "notices", "removed_at") else "") + " FROM notices").fetchone()[:])]
         for t in ("notice_ocr", "notice_attach"):
             if _has_table(db, t):
                 parts.append(str(db.execute(f"SELECT COUNT(*), MAX(rowid) FROM {t}").fetchone()[:]))
@@ -106,6 +112,9 @@ class SQLiteStore:
     def __init__(self, path: str = None):
         self.db = connect(path)
         self.db.executescript(SCHEMA)
+        if not _has_column(self.db, "notices", "removed_at"):  # 학교 사이트에서 지워진 글 표시 칸 (예전 DB 에도 추가)
+            self.db.execute("ALTER TABLE notices ADD COLUMN removed_at TEXT")
+            self.db.commit()
 
     def has(self, source, board, post_id) -> bool:
         return self.get_hash(source, board, post_id) is not None
@@ -121,7 +130,7 @@ class SQLiteStore:
         old = self.get_hash(n["source"], n["board"], n["post_id"])
         if old == n["content_hash"]:
             # 고정 여부만 바뀌었을 수 있으니 그것만 맞춰 둔다
-            self.db.execute("UPDATE notices SET pinned=? WHERE source=? AND board=? AND post_id=?",
+            self.db.execute("UPDATE notices SET removed_at=NULL, pinned=? WHERE source=? AND board=? AND post_id=?",
                             (int(n["pinned"]), n["source"], n["board"], n["post_id"]))
             self.db.commit()
             return "same"
@@ -135,6 +144,20 @@ class SQLiteStore:
             [row[c] for c in cols])
         self.db.commit()
         return "updated" if old else "new"
+
+    def missing(self, source, board, listed_ids, since_date):
+        """since_date 이후 게시일인데 방금 본 목록에 없는 글(고정 공지 제외) [(글번호, 제목, 주소)]."""
+        rows = self.db.execute(
+            "SELECT post_id, title, url FROM notices WHERE source=? AND board=? AND pinned=0 AND removed_at IS NULL AND posted_at>=?",
+            (source, board, since_date)).fetchall()
+        return [tuple(r) for r in rows if r[0] not in listed_ids]
+
+    def mark_removed(self, source, board, post_ids):
+        """'지워짐' 표시: DB 에서 지우지는 않고 검색에서만 뺀다. 글이 다시 나타나면 upsert 가 되살린다."""
+        for pid in post_ids:
+            self.db.execute("UPDATE notices SET removed_at=? WHERE source=? AND board=? AND post_id=?",
+                            (datetime.now().isoformat(timespec="seconds"), source, board, pid))
+        self.db.commit()
 
     def stats(self):
         q = """SELECT board, COUNT(*) AS n,

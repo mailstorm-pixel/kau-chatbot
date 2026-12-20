@@ -215,7 +215,7 @@ def retrieve(query, today):
         k = max(8, n_text + 2)
         fo = kind == "broad"
         hits = S.search(query if rw["terms"] else squery, k=k, today=today, force_open=fo)
-        variants = [] if os.environ.get("KAU_NO_EXPAND") else (rw.get("variants") or [])
+        variants = [] if os.environ.get("KAU_NO_EXPAND") else (rw.get("variants") or [])  # 변형은 rewrite.EXPAND 가 켜졌을 때만 만들어짐
         if variants and not intent and kind in ("normal", "all") and not rw["terms"]:
             lists = [(1.0, hits)]  # 낱말은 없지만 다른 표기 후보는 있는 경우
             lists += [(VARIANT_WEIGHT, S.search((rw["board"] + " " if rw["board"] else "") + v, k=k, today=today, force_open=fo)) for v in variants]

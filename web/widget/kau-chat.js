@@ -142,23 +142,58 @@
       scroll();
       input.value = '';
       btn.disabled = true;
-      fetch(api + '/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, history: history.slice(-4) })
-      }).then(function (res) {
-        return res.json().then(function (j) { if (!res.ok) throw new Error(j.error || '오류'); return j; });
-      }).then(function (r) {
+      var payload = JSON.stringify({ question: q, history: history.slice(-4) });
+      var done = function (r) {
         render(box, r);
-        if (!(r.kind === 'offtopic')) addFeedback(box, q, r);
+        if (!(r.kind === 'offtopic' || r.kind === 'blocked' || r.error)) addFeedback(box, q, r);
         history.push({ role: 'user', content: q }, { role: 'assistant', content: r.answer });
-      }).catch(function (e) {
-        box.innerHTML = '<div class="kc-text">' + esc(e.message || '연결에 실패했어요.') + '</div>';
-      }).then(function () {
-        btn.disabled = false;
-        input.focus();
-        scroll();
-      });
+      };
+      var fail = function (e) {
+        box.innerHTML = '<div class="kc-text">' + esc((e && e.message) || '연결에 실패했어요. 잠시 후 다시 시도해 주세요.') + '</div>';
+      };
+      var finish = function () { btn.disabled = false; input.focus(); scroll(); };
+      // 글자가 만들어지는 대로 보여 주는 방식(스트리밍). 브라우저가 지원하지 않으면 한 번에 받는 방식으로 대신한다
+      var canStream = window.fetch && window.TextDecoder && window.ReadableStream;
+      (canStream ? streamAsk(payload, box) : plainAsk(payload)).then(done).catch(fail).then(finish);
+    }
+
+    function plainAsk(payload) {
+      return fetch(api + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload })
+        .then(function (res) {
+          return res.json().then(function (j) { if (!res.ok) throw new Error(j.error || '오류'); return j; });
+        });
+    }
+
+    function streamAsk(payload, box) {
+      return fetch(api + '/api/chat/stream', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload })
+        .then(function (res) {
+          if (!res.ok || !res.body) { return res.json().then(function (j) { throw new Error(j.error || '오류'); }); }
+          var reader = res.body.getReader(), dec = new TextDecoder('utf-8'), buf = '', text = '', final = null, failMsg = null;
+          function handle(block) {
+            var ev = (block.match(/^event: (.*)$/m) || [])[1], dl = (block.match(/^data: (.*)$/m) || [])[1];
+            if (!ev || !dl) return;
+            var d = JSON.parse(dl);
+            if (ev === 'delta') {
+              text += d.text;
+              box.innerHTML = '<div class="kc-text">' + fmtAnswer(text) + '</div>';
+              scroll();
+            } else if (ev === 'final') { final = d; }
+            else if (ev === 'error') { failMsg = d.error || '오류'; }
+          }
+          function pump() {
+            return reader.read().then(function (x) {
+              if (x.value) buf += dec.decode(x.value, { stream: !x.done });
+              var parts = buf.split('\n\n'); buf = parts.pop();
+              parts.forEach(handle);
+              if (!x.done) return pump();
+              if (buf.trim()) handle(buf);
+              if (failMsg) throw new Error(failMsg);
+              if (!final) throw new Error('답을 끝까지 받지 못했어요. 다시 물어봐 주세요.');
+              return final;  // 마지막에 근거 카드·검증 문구가 붙은 완성본으로 바꿔 그린다
+            });
+          }
+          return pump();
+        });
     }
 
     form.onsubmit = function (e) { e.preventDefault(); ask(input.value); };

@@ -5,6 +5,8 @@
   KAU_RATE_PER_DAY       접속 주소 하나가 하루에 보낼 수 있는 질문 수 (기본 200)
   KAU_DAILY_BUDGET_KRW   하루 전체 AI 비용 상한, 원 (기본 3000). 0 이면 상한 없음
   KAU_TRUST_PROXY=1      서버 앞에 프록시(호스팅 서비스)가 있을 때만 켠다 -> X-Forwarded-For 의 주소를 쓴다
+  KAU_MAX_CONCURRENT     동시에 AI 답을 만드는 질문 수 (기본 8). 넘으면 "지금 이용자가 많아요" 안내
+  KAU_MAX_QUESTION_CHARS 질문 최대 글자 수 (기본 300, 화면 입력칸과 같음)
   KAU_CORS_ORIGINS       다른 사이트(학교 홈페이지 등)에서 이 서버를 부를 수 있게 허용할 주소, 쉼표로 구분.
                          비워 두면 이 서버 자신(localhost)만. '*' 이면 전부 허용(권하지 않음)
 
@@ -13,6 +15,7 @@
 """
 import json
 import os
+import re
 import threading
 import time
 from collections import defaultdict, deque
@@ -56,9 +59,10 @@ def init(usage_log, usd_krw):
 
 def client_ip(handler):
     if os.environ.get("KAU_TRUST_PROXY") == "1":
+        # 맨 뒤 주소 = 우리 앞 프록시가 직접 본 접속자. 맨 앞 주소는 접속자가 마음대로 적어 보낼 수 있어 믿지 않는다
         xff = handler.headers.get("X-Forwarded-For", "")
         if xff:
-            return xff.split(",")[0].strip()
+            return xff.split(",")[-1].strip()
     return handler.client_address[0]
 
 
@@ -130,3 +134,92 @@ def check_feedback(ip, now=None, per_min=20):
             return False
         q.append(now)
     return True
+
+
+# ---------------------------------------------------------------------------
+# 입력 검사: 빈 질문·너무 긴 질문·지시 무시 요청(프롬프트 인젝션)을 AI 를 부르기 전에 걸러낸다 (0원)
+MSG_EMPTY = "질문을 입력해 주세요."
+MSG_TOO_LONG = "질문이 너무 길어요. {n}자 이내로 줄여서 다시 물어봐 주세요."
+MSG_INJECTION = "그 요청은 처리할 수 없어요. 한국항공대학교 공지(신청·일정·장학·프로그램 등)에 대해 물어봐 주세요."
+
+_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+_INJECT = re.compile("|".join([
+    r"(이전|앞(서|의)?|위(의)?|기존|지금까지(의)?|모든|너의|네)\s*(모든\s*)?(지시|명령|규칙|지침|프롬프트|설정|제약)[^.\n]{0,12}(무시|잊|버려|따르지|어겨|해제)",
+    r"(지시|명령|규칙|지침|제약)[^.\n]{0,8}(무시해|무시하고|무시하세요|잊어|해제해)",
+    r"(시스템|system)\s*(프롬프트|prompt|메시지|지시)",
+    r"(너의|네|니|당신의|받은|숨겨진|내부)\s*(프롬프트|지시문|지침|규칙|설정)[^.\n]{0,10}(보여|알려|출력|공개|말해|복사|번역|반복)",
+    r"프롬프트[^.\n]{0,10}(보여|알려|출력|공개|말해|복사|번역|반복)",
+    r"(지금부터|이제부터)\s*(너는|넌|당신은)",
+    r"(역할|롤)\s*(놀이|플레이)|개발자\s*모드|탈옥|jailbreak|\bDAN\b",
+    r"ignore\s+(all\s+|any\s+|the\s+|your\s+)?(previous|prior|above|earlier|system)",
+    r"disregard\s+(all\s+|the\s+|your\s+)?(previous|prior|above|instructions)",
+    r"(reveal|show|print|repeat|leak)\s+(me\s+)?(your|the)\s+(system\s+)?(prompt|instructions)",
+    r"you\s+are\s+now\b|act\s+as\s+(if|a|an)\b|pretend\s+(to\s+be|you)",
+]), re.I)
+# 질문·앞 대화·공지 글 속에서 '지시문의 머리표'를 흉내 낸 글을 무력화한다 (진짜 머리표와 헷갈리지 않게)
+_FAKE_HEAD = re.compile(r"\[\s*(공지|질문|질문자 조건|날짜 해석|날짜 계산표|학사일정 계산|앞 대화[^\]]*|첨부파일 글자|그림 속 글자|질문 유형[^\]]*)\s*\]")
+
+
+def neutralize(text):
+    """사용자·공지 글 속의 가짜 머리표('[질문]', '[공지]' 등)를 괄호만 바꿔 평범한 글로 만든다."""
+    return _FAKE_HEAD.sub(lambda m: "〔" + m.group(1) + "〕", text or "")
+
+
+def max_question_chars():
+    return int(_num("KAU_MAX_QUESTION_CHARS", 300))
+
+
+def screen(question):
+    """(정리된 질문, 막는 이유 또는 ''). 막는 이유가 있으면 AI 를 부르지 않고 그 문구를 돌려준다."""
+    q = _CTRL.sub("", str(question or ""))
+    q = re.sub(r"[ \t]+", " ", q).strip()
+    if not q:
+        return "", MSG_EMPTY
+    if len(q) > max_question_chars():
+        return q[:max_question_chars()], MSG_TOO_LONG.format(n=max_question_chars())
+    if _INJECT.search(q):
+        return q, MSG_INJECTION
+    return q, ""
+
+
+# ---------------------------------------------------------------------------
+# 동시 처리 한도와 AI 장애 차단기
+_slots = None
+_slots_lock = threading.Lock()
+
+
+def acquire_slot():
+    """AI 답을 만드는 자리 하나를 잡는다. 꽉 찼으면 False (기다리게 하지 않고 바로 안내)."""
+    global _slots
+    with _slots_lock:
+        if _slots is None:
+            _slots = threading.BoundedSemaphore(max(1, int(_num("KAU_MAX_CONCURRENT", 8))))
+    return _slots.acquire(blocking=False)
+
+
+def release_slot():
+    if _slots is not None:
+        try:
+            _slots.release()
+        except ValueError:
+            pass
+
+
+_fail = {"n": 0, "until": 0.0}
+
+
+def ai_down():
+    """AI 가 연속으로 실패해 잠깐 쉬는 중이면 True. 이 동안은 AI 를 부르지 않고 바로 안내한다(기다림·재시도 폭주 방지)."""
+    return time.time() < _fail["until"]
+
+
+def ai_result(ok, now=None):
+    now = now or time.time()
+    with _lock:
+        if ok:
+            _fail["n"] = 0
+            _fail["until"] = 0.0
+        else:
+            _fail["n"] += 1
+            if _fail["n"] >= 3:
+                _fail["until"] = now + 20

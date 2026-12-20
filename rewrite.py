@@ -16,6 +16,8 @@ import re
 import threading
 from collections import Counter
 
+import guard
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(ROOT, "data", "rewrite_cache.jsonl")
 MODEL = "claude-haiku-5-5"
@@ -88,14 +90,14 @@ def analyze(question: str, docs=None) -> dict:
         return dict(out, **mem[q])
     try:
         import chat
-        if not chat.has_key():
+        if not chat.has_key() or guard.ai_down():  # 다시 쓰기는 덤이라, AI 가 느리거나 쉬는 중이면 건너뛰고 원래 질문으로 검색
             return out
         if _glossary is None:
             if docs is None:
                 from search import get_searcher
                 docs = get_searcher().docs
             _glossary = glossary(docs)
-        r = chat._client().messages.create(
+        r = chat._client(timeout=10.0, retries=0).messages.create(
             model=MODEL, max_tokens=300,
             system=SYSTEM + "\n\n[이 학교 공지 제목에 자주 나오는 낱말]\n" + _glossary,
             messages=[{"role": "user", "content": q[:300]}])
@@ -143,9 +145,9 @@ def standalone(question: str, history) -> tuple:
         return _fmem[key], 0.0
     try:
         import chat
-        if not chat.has_key():
+        if not chat.has_key() or guard.ai_down():
             return q, 0.0
-        r = chat._client().messages.create(
+        r = chat._client(timeout=10.0, retries=0).messages.create(
             model=MODEL, max_tokens=200, system=FOLLOW_SYSTEM,
             messages=[{"role": "user", "content": f"[앞 대화]\n{ctx}\n\n[새 질문]\n{q[:300]}"}])
         text = "".join(b.text for b in r.content if b.type == "text")

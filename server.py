@@ -9,6 +9,7 @@
   GET  /widget/...       채팅 위젯 파일 (다른 사이트에 붙일 때 쓰는 js/css)
   POST /api/feedback     {"rating":"up|down","question","answer","comment"} -> 👍👎 기록 (data/feedback.jsonl)
   POST /api/chat         {"question": "...", "history": [...]} -> 답 + 원문 링크
+  POST /api/chat/stream  같은 요청, 답이 만들어지는 대로 조금씩 보낸다 (SSE: delta/final/error 이벤트)
   GET  /api/search?q=... 검색 결과만 (AI 안 부름, 비용 0)
 """
 import json
@@ -40,6 +41,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", org)
             self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
@@ -60,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True, "notices": len(get_searcher().docs), "ai_key": chat.has_key(), "spent_krw_today": guard.spent()})
         path = "index.html" if url.path in ("", "/") else url.path.lstrip("/")
         full = os.path.normpath(os.path.join(WEB, path))
-        if not full.startswith(WEB) or not os.path.isfile(full):
+        if not full.startswith(WEB + os.sep) or not os.path.isfile(full):
             return self._send(404, b"not found", "text/plain")
         ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype.endswith("javascript"):
@@ -72,23 +74,83 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/feedback":
             return self._feedback()
+        if path == "/api/chat/stream":
+            return self._chat(stream=True)
         if path != "/api/chat":
             return self._send(404, b"not found", "text/plain")
+        return self._chat(stream=False)
+
+    def _read_question(self):
+        """요청을 읽고 검사한다. 문제가 있으면 (None, None, (코드, 안내문))."""
         try:
             n = int(self.headers.get("Content-Length", 0))
-            data = json.loads(self.rfile.read(min(n, 100_000)) or b"{}")
-            q = (data.get("question") or "").strip()
-            if not q:
-                return self._json(400, {"error": "질문이 비어 있어요."})
-            ok, msg = guard.check(guard.client_ip(self))
-            if not ok:
-                return self._json(429, {"error": msg})
-            r = chat.answer(q, guard.clean_history(data.get("history")))
-            guard.add_cost((r.get("usage") or {}).get("cost_krw", 0) + (r.get("rewrite") or {}).get("cost_krw", 0))
-            return self._json(200, r)
+            data = json.loads(self.rfile.read(min(max(n, 0), 100_000)) or b"{}")
+        except (ValueError, UnicodeDecodeError):
+            return None, None, (400, "잘못된 요청이에요.")
+        if not isinstance(data, dict):
+            return None, None, (400, "잘못된 요청이에요.")
+        q = data.get("question")
+        if not isinstance(q, str):
+            return None, None, (400, "질문이 비어 있어요.")
+        _, why = guard.screen(q)
+        if why in (guard.MSG_EMPTY, guard.MSG_TOO_LONG.format(n=guard.max_question_chars())):
+            return None, None, (400, why)  # 빈 질문·너무 긴 질문: 횟수에 세지 않고 바로 안내
+        ok, msg = guard.check(guard.client_ip(self))
+        if not ok:
+            return None, None, (429, msg)
+        return q, guard.clean_history(data.get("history")), None
+
+    def _chat(self, stream):
+        q, hist, err = self._read_question()
+        if err:
+            if stream:
+                return self._sse_headers_and([("error", {"error": err[1], "status": err[0]})])
+            return self._json(err[0], {"error": err[1]})
+        try:
+            if not stream:
+                r = chat.answer(q, hist)
+                guard.add_cost(chat.total_cost_krw(r))
+                return self._json(200, r)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Accel-Buffering", "no")  # 호스팅 서비스 앞단이 글자를 모아 두지 않게
+            org = guard.allowed_origin(self.headers.get("Origin", ""), PORT)
+            if org:
+                self.send_header("Access-Control-Allow-Origin", org)
+                self.send_header("Vary", "Origin")
+            self.end_headers()
+            self._event("start", {})
+            r = chat.answer(q, hist, on_delta=lambda t: self._event("delta", {"text": t}))
+            guard.add_cost(chat.total_cost_krw(r))
+            self._event("final", r)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # 답을 만드는 도중 사용자가 창을 닫음
         except Exception as e:  # 화면에는 짧게, 터미널에는 자세히
             print("오류:", repr(e), file=sys.stderr)
-            return self._json(500, {"error": "답을 만드는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요."})
+            msg = "답을 만드는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요."
+            if stream:
+                try:
+                    self._event("error", {"error": msg})
+                except Exception:
+                    pass
+            else:
+                self._json(500, {"error": msg})
+
+    def _event(self, name, obj):
+        self.wfile.write(("event: %s\ndata: %s\n\n" % (name, json.dumps(obj, ensure_ascii=False))).encode("utf-8"))
+        self.wfile.flush()
+
+    def _sse_headers_and(self, events):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        org = guard.allowed_origin(self.headers.get("Origin", ""), PORT)
+        if org:
+            self.send_header("Access-Control-Allow-Origin", org)
+            self.send_header("Vary", "Origin")
+        self.end_headers()
+        for name, obj in events:
+            self._event(name, obj)
 
     def _feedback(self):
         """👍👎 기록. 질문·답·평가·짧은 의견만 data/feedback.jsonl 에 한 줄로 남긴다(접속 주소·기기 정보는 저장하지 않음)."""

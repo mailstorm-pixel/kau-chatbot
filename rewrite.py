@@ -46,6 +46,12 @@ SYSTEM = """당신은 한국항공대학교 공지 검색의 '질문 정리기'�
 - profile: 질문한 사람 '자신의 조건'이 말에 들어 있을 때만 채운다(없으면 모두 빈 문자열). year=입학연도 네 자리(예: "24학번"·"2024학번"→"2024", "25학번"→"2025"), status=재학/휴학/군휴학/졸업예정/편입/자퇴·제적 중 하나(말한 것만), from=지금 소속 학과·학부, to=가려는 학과·학부(전과·복수전공·전공변경일 때). 말하지 않은 것은 추측하지 않는다.
 JSON 외의 글자는 쓰지 않습니다."""
 
+# 질문 확장(다른 표기 검색 표현 만들기): 시험(eval2/questions8, 22문제)에서 점수 차이가 없어 기본은 꺼 둠. 켜려면 환경변수 KAU_EXPAND=1
+EXPAND = bool(os.environ.get("KAU_EXPAND"))
+VARIANT_PART = "- variants: 질문이 가리키는 같은 대상을 공지가 다르게 적었을 수 있는 '다른 검색 표현' 2~4개. 항목마다 공지 제목에 쓰일 낱말 1~4개(공백 구분)로, 서로 다른 각도로 쓴다.\n  · 한글↔영문 표기(예: 빌더스→Builders, 애플 디벨로퍼→Apple Developer), 줄임말↔정식 명칭, 학생 속어↔공지 용어(예: 락커→사물함, 가운→학위복)를 각각 한 항목으로.\n  · terms 와 같은 말을 반복하지 않는다. 날짜·숫자·'언제/얼마' 같은 질문 말투는 넣지 않는다. 질문에 없던 사실·이름을 지어내지 않는다.\n  · 질문의 이름·낱말이 이미 공지에 쓰는 표기 그대로이고 다른 표기를 떠올릴 수 없으면 빈 목록 [].\n"
+if EXPAND:
+    SYSTEM = SYSTEM.replace("- topics: 질문이", VARIANT_PART + "- topics: 질문이", 1).replace('{"terms": "...", "topics"', '{"terms": "...", "variants": ["..."], "topics"', 1)
+
 _lock = threading.Lock()
 _mem = None
 _glossary = None
@@ -81,7 +87,7 @@ def glossary(docs, top=320) -> str:
 def analyze(question: str, docs=None) -> dict:
     """{'terms': 검색에 덧붙일 말, 'kind': 질문 종류, 'board': 게시판} — 실패하면 빈 값."""
     global _glossary
-    out = {"profile": {}, "since": "", "terms": "", "topics": [], "kind": "normal", "board": "", "cost_krw": 0.0}
+    out = {"profile": {}, "since": "", "terms": "", "variants": [], "topics": [], "kind": "normal", "board": "", "cost_krw": 0.0}
     q = (question or "").strip()
     if not q or os.environ.get("KAU_NO_REWRITE"):  # 시험에서 '다시 쓰기 없이'와 비교할 때만 켠다
         return out
@@ -109,6 +115,12 @@ def analyze(question: str, docs=None) -> dict:
         terms = re.sub(r"\s+", " ", str(data.get("terms") or "")).strip()[:120]
         u = r.usage
         cost = (u.input_tokens * chat.PRICE_IN + u.output_tokens * chat.PRICE_OUT) / 1e6 * chat.USD_KRW
+        variants = []
+        for v in (data.get("variants") or [])[:6]:
+            v = re.sub(r"\s+", " ", str(v)).strip()[:40]
+            if len(v) >= 2 and v not in variants and v != terms:
+                variants.append(v)
+        variants = variants[:4]
         topics = [re.sub(r"\s+", " ", str(t)).strip()[:40] for t in (data.get("topics") or []) if str(t).strip()][:4]
         since = data.get("since") if data.get("since") in ("week", "month") else ""
         pr = data.get("profile") if isinstance(data.get("profile"), dict) else {}
@@ -117,7 +129,7 @@ def analyze(question: str, docs=None) -> dict:
             profile["year"] = ""
         if not any(profile.values()):
             profile = {}
-        res = {"profile": profile, "since": since, "terms": terms, "topics": topics if len(topics) >= 2 else [], "kind": kind, "board": board}
+        res = {"profile": profile, "since": since, "terms": terms, "variants": variants, "topics": topics if len(topics) >= 2 else [], "kind": kind, "board": board}
         with _lock:
             mem[q] = res
             with open(CACHE, "a", encoding="utf-8") as f:

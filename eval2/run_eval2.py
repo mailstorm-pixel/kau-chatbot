@@ -15,7 +15,7 @@ def one(q):
     for wait in (0, 20, 40, 60):  # 분당 입력 토큰 한도(429)에 걸리면 기다렸다 다시
         time.sleep(wait)
         try:
-            r = chat.answer(q["question"], today=today); r["id"] = q["id"]; return r
+            r = chat.answer(q["question"], history=q.get("history"), today=today); r["id"] = q["id"]; return r
         except Exception as e:
             if "429" not in str(e) and "rate" not in str(e).lower():
                 raise

@@ -9,6 +9,7 @@
 나중에 AI 임베딩 검색으로 바꾸더라도 search(question, k) 모양만 지키면 chat.py 는 안 바뀐다.
 """
 import math
+import os
 import re
 import threading
 import time
@@ -124,6 +125,15 @@ def hangul_skeleton(word: str) -> str:
     return "".join(out)
 
 
+# 영문 약어(ICT·UNLV …)를 한글로 읽은 말(아이씨티·유엔엘브이) ↔ 영문 약어. 공지 제목의 약어에서 자동으로 만든다.
+_LETTER_KO = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", ["에이", "비", "씨", "디", "이", "에프", "지", "에이치", "아이", "제이", "케이", "엘", "엠",
+                                                       "엔", "오", "피", "큐", "알", "에스", "티", "유", "브이", "더블유", "엑스", "와이", "제트"]))
+
+
+def acronym_reading(ac: str) -> str:
+    return "".join(_LETTER_KO[c] for c in ac if c in _LETTER_KO)
+
+
 def latin_skeleton(word: str) -> str:
     w = word.lower()
     for a, b in (("ph", "p"), ("ch", "k"), ("sh", "s"), ("th", "t"), ("ck", "k"), ("qu", "k")):
@@ -194,6 +204,9 @@ class Searcher:
         for w, c in freq.items():
             self.latin[latin_skeleton(w)].append((c, w))
         self.title_text = " ".join(_clean(d["title"]) for d in self.docs)
+        self.acronyms = {}  # 한글로 읽은 약어 -> 영문 약어 (공지 제목에 실제로 쓰인 약어만)
+        for ac in {a for d in self.docs for a in re.findall(r"(?<![A-Za-z])[A-Z]{2,6}(?![A-Za-z])", d["title"] or "")}:
+            self.acronyms.setdefault(acronym_reading(ac), []).append(ac.lower())
         self.avg = sum(self.lens) / max(1, len(self.lens))
         n = len(self.docs)
         self.idf = {g: math.log(1 + (n - len(p) + 0.5) / (len(p) + 0.5)) for g, p in self.index.items()}
@@ -203,7 +216,13 @@ class Searcher:
         이미 한글 제목에 나오는 낱말(신청·챌린지 …)은 건드리지 않고, 뼈대가 똑같은 낱말을 먼저 쓴다."""
         add = []
         for w in _clean(q).split():
-            if len(w) < 3 or not re.search(r"[가-힣]", w) or w in self.title_text:
+            if len(w) < 3 or not re.search(r"[가-힣]", w):
+                continue
+            if not os.environ.get("KAU_NO_EXPAND"):
+                for rd, acs in self.acronyms.items():  # '아이씨티'·'유엔엘브이' 처럼 영문 약어를 한글로 읽어 쓴 말
+                    if len(rd) >= 4 and (w == rd or w.startswith(rd)):
+                        add += [a for a in acs if a not in add]
+            if w in self.title_text:
                 continue
             sk = hangul_skeleton(w)
             if len(sk) < 4:

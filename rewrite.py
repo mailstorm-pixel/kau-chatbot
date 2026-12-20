@@ -25,13 +25,17 @@ KINDS = ("normal", "latest", "soonest", "broad", "all", "compare", "offtopic")
 
 SYSTEM = """당신은 한국항공대학교 공지 검색의 '질문 정리기'입니다. 학생의 질문을 읽고 JSON 한 줄만 출력합니다.
 
-{"terms": "...", "topics": ["..."], "kind": "...", "board": "...", "since": "...", "profile": {"year": "", "status": "", "from": "", "to": ""}}
+{"terms": "...", "variants": ["..."], "topics": ["..."], "kind": "...", "board": "...", "since": "...", "profile": {"year": "", "status": "", "from": "", "to": ""}}
 
 - terms: 질문에서 공지 제목·본문에 실제로 쓰일 만한 낱말(공백으로 구분, 최대 12개). 아래 '이 학교 공지 제목에 자주 나오는 낱말'을 최우선으로 쓴다.
   · 유사어·정식 명칭으로 바꾼다 (예: 알바→근로학생, 학점 확인→성적확인, 겨울학기→동계 계절학기, 수업 취소→폐강).
   · 오타·줄임말·속어를 풀어 쓴다 (예: 졸인제→졸업인증제, 강평→강의평가).
   · 질문에 이미 있는 핵심 낱말도 함께 둔다. 질문에 없는 사실을 지어내지 않는다. 확신 없으면 비워 둔다.
   · 낱말은 '그 공지만 가리키는 구체적인 이름'으로 3~6개만 고른다. 신청·모집·안내·프로그램·장학금·지원 같은 흔한 말은 질문이 실제로 그것을 물을 때만 넣는다.
+- variants: 질문이 가리키는 같은 대상을 공지가 다르게 적었을 수 있는 '다른 검색 표현' 2~4개. 항목마다 공지 제목에 쓰일 낱말 1~4개(공백 구분)로, 서로 다른 각도로 쓴다.
+  · 한글↔영문 표기(예: 빌더스→Builders, 애플 디벨로퍼→Apple Developer), 줄임말↔정식 명칭, 학생 속어↔공지 용어(예: 락커→사물함, 가운→학위복)를 각각 한 항목으로.
+  · terms 와 같은 말을 반복하지 않는다. 날짜·숫자·'언제/얼마' 같은 질문 말투는 넣지 않는다. 질문에 없던 사실·이름을 지어내지 않는다.
+  · 질문의 이름·낱말이 이미 공지에 쓰는 표기 그대로이고 다른 표기를 떠올릴 수 없으면 빈 목록 [].
 - topics: 질문이 서로 다른 주제 2~4개를 함께 묻는 경우(예: "휴학·복학·전과 일정 정리", "융합전공이랑 복수전공 비교")에만, 주제마다 검색어(공지 제목에 쓰는 낱말 1~3개)를 한 항목씩 적는다. 주제가 하나면 빈 목록 [].
 - kind: 아래 중 하나.
   normal  보통의 질문
@@ -81,7 +85,7 @@ def glossary(docs, top=320) -> str:
 def analyze(question: str, docs=None) -> dict:
     """{'terms': 검색에 덧붙일 말, 'kind': 질문 종류, 'board': 게시판} — 실패하면 빈 값."""
     global _glossary
-    out = {"profile": {}, "since": "", "terms": "", "topics": [], "kind": "normal", "board": "", "cost_krw": 0.0}
+    out = {"profile": {}, "since": "", "terms": "", "variants": [], "topics": [], "kind": "normal", "board": "", "cost_krw": 0.0}
     q = (question or "").strip()
     if not q or os.environ.get("KAU_NO_REWRITE"):  # 시험에서 '다시 쓰기 없이'와 비교할 때만 켠다
         return out
@@ -109,6 +113,12 @@ def analyze(question: str, docs=None) -> dict:
         terms = re.sub(r"\s+", " ", str(data.get("terms") or "")).strip()[:120]
         u = r.usage
         cost = (u.input_tokens * chat.PRICE_IN + u.output_tokens * chat.PRICE_OUT) / 1e6 * chat.USD_KRW
+        variants = []
+        for v in (data.get("variants") or [])[:6]:
+            v = re.sub(r"\s+", " ", str(v)).strip()[:40]
+            if len(v) >= 2 and v not in variants and v != terms:
+                variants.append(v)
+        variants = variants[:4]
         topics = [re.sub(r"\s+", " ", str(t)).strip()[:40] for t in (data.get("topics") or []) if str(t).strip()][:4]
         since = data.get("since") if data.get("since") in ("week", "month") else ""
         pr = data.get("profile") if isinstance(data.get("profile"), dict) else {}
@@ -117,7 +127,7 @@ def analyze(question: str, docs=None) -> dict:
             profile["year"] = ""
         if not any(profile.values()):
             profile = {}
-        res = {"profile": profile, "since": since, "terms": terms, "topics": topics if len(topics) >= 2 else [], "kind": kind, "board": board}
+        res = {"profile": profile, "since": since, "terms": terms, "variants": variants, "topics": topics if len(topics) >= 2 else [], "kind": kind, "board": board}
         with _lock:
             mem[q] = res
             with open(CACHE, "a", encoding="utf-8") as f:

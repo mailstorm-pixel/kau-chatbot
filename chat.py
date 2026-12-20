@@ -183,6 +183,7 @@ def _search_query(question, history):
     return question
 
 
+VARIANT_WEIGHT = float(os.environ.get("KAU_VW", "0.8"))  # 질문 확장 표현 한 개의 검색 결과 가중치 (원래 질문 1.0, 다시 쓴 낱말 1.2)
 _SOON_GENERIC = {"마감", "접수기간", "신청", "모집", "안내", "공고", "공지", "선발", "참가자", "접수", "기간", "일정", "프로그램"}
 _SUPERLATIVE = re.compile(r"제일|가장|먼저|빨리|빠른|임박|곧")
 
@@ -214,11 +215,18 @@ def retrieve(query, today):
         k = max(8, n_text + 2)
         fo = kind == "broad"
         hits = S.search(query if rw["terms"] else squery, k=k, today=today, force_open=fo)
-        if rw["terms"] and not intent:  # 원래 질문 결과 + '공지 제목에 쓰는 말로 바꾼 낱말만'의 결과를 순위로 합친다
+        variants = [] if os.environ.get("KAU_NO_EXPAND") else (rw.get("variants") or [])
+        if variants and not intent and kind in ("normal", "all") and not rw["terms"]:
+            lists = [(1.0, hits)]  # 낱말은 없지만 다른 표기 후보는 있는 경우
+            lists += [(VARIANT_WEIGHT, S.search((rw["board"] + " " if rw["board"] else "") + v, k=k, today=today, force_open=fo)) for v in variants]
+            hits = fuse_many(lists, k)
+        elif rw["terms"] and not intent:  # 원래 질문 결과 + '공지 제목에 쓰는 말로 바꾼 낱말만'의 결과를 순위로 합친다
             terms = (rw["board"] + " " if rw["board"] else "") + rw["terms"]
             lists = [(1.0, hits), (float(os.environ.get("KAU_TW", "1.2")), S.search(terms, k=k, today=today, force_open=fo))]
             for t in rw.get("topics") or []:  # 서로 다른 주제를 함께 묻는 질문: 주제마다 따로 찾아 합친다
                 lists.append((1.0, S.search((rw["board"] + " " if rw["board"] else "") + t, k=k, today=today, force_open=fo)))
+            if kind in ("normal", "all"):  # 질문 확장: 다른 표기·유사어 표현마다 따로 찾아 순위를 합친다 (AI 호출 추가 없음)
+                lists += [(VARIANT_WEIGHT, S.search((rw["board"] + " " if rw["board"] else "") + v, k=k, today=today, force_open=fo)) for v in variants]
             hits = fuse_many(lists, k)
         elif rw["terms"] and kind in ("normal", "all"):  # 날짜 의도('지금 신청 가능한…')가 있으면 낱말을 덧붙인 검색도 약하게 합친다
             hits = fuse_many([(1.0, hits), (0.6, S.search(squery, k=k, today=today, force_open=fo))], k)

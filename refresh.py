@@ -32,6 +32,7 @@ DATA = os.path.join(ROOT, "data")
 LOG = os.path.join(DATA, "refresh.log")
 LOCK = os.path.join(DATA, "refresh.lock")
 STATE = os.path.join(DATA, "refresh.last")  # 마지막으로 성공한 시각 (확인용)
+COLLECTED = os.path.join(DATA, "refresh.collected")  # '새 글 수집' 단계만 마지막으로 성공한 시각 (devnote.py 의 멈춤 알림이 씀)
 
 
 def say(msg, logf=None):
@@ -90,6 +91,9 @@ def main():
     with open(LOG, "a", encoding="utf-8") as logf:
         say(f"===== 새 공지 수집 시작 (최신 {a.pages}페이지, 그림·첨부는 {since} 이후) =====", logf)
         results.append(step("1 새 글 수집", ["run.py", "update", "--pages", str(a.pages)], logf, 30 * 60))
+        if results[0][1]:
+            with open(COLLECTED, "w") as f:
+                f.write(datetime.now().isoformat(timespec="seconds"))
         results.append(step("2 첨부 글자 뽑기", ["attach.py", "run", "--since", since], logf, 30 * 60))
         if a.no_ai:
             say("AI 단계는 --no-ai 라서 건너뜀", logf)

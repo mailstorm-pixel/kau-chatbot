@@ -326,19 +326,20 @@ class Searcher:
         pool.sort(key=lambda i: (self.docs[i]["posted_at"] or "", self.docs[i]["post_id"]), reverse=True)
         return [self._hit(i, 1.0, today) for i in pool[:k]]
 
-    def search(self, question: str, k: int = 8, today: date = None, force_open: bool = False):
+    def search(self, question: str, k: int = 8, today: date = None, force_open: bool = False, use_dates: bool = True):
         """질문과 맞는 공지를 점수순으로 돌려준다.
         - '학사공지에서 …'처럼 게시판을 말하면 그 게시판에서만 찾는다.
         - '지금 신청 가능한 …', '일주일 안에 마감되는 …' 같은 질문이면 신청 기간(자동 추정)을 보고
           진행 중인 공지를 앞으로 올린다. 주제 말이 없으면(예: '지금 신청 받는 거 뭐 있어?')
-          진행 중인 공지를 마감이 빠른 순으로 돌려준다."""
+          진행 중인 공지를 마감이 빠른 순으로 돌려준다.
+        - use_dates=False 면 질문 속 날짜로 공지를 거르지 않는다('1월 15일까지 내면 되지?'처럼 날짜가 맞는지 확인하는 질문)."""
         today = today or date.today()
         board = next((b for b in BOARDS if b in (question or "")), None)
         allowed = None
         if board:
             question = question.replace(board, " ")
             allowed = {i for i, d in enumerate(self.docs) if d["board"] == board}
-        intent = open_intent(question, today)
+        intent = open_intent(question, today) if use_dates else None
         if force_open and not intent:  # 너무 넓은 질문('장학금'): 지금 신청 가능한 것을 먼저 보여 주려고 '지금 신청 가능' 질문처럼 다룬다
             intent = {"window": None, "lo": None, "hi": None}
         if intent:

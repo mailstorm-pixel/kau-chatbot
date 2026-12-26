@@ -268,8 +268,9 @@ def retrieve(query, today):
     if kind == "normal" and not intent and _NEXT_TERM.search(query) and not academic.wants_calendar(query):
         last = S.search(_same_term_last_year(today) + " " + (rw["terms"] or _NEXT_TERM.sub(" ", query)), k=3, today=today)
         hits = fuse_many([(1.0, hits), (0.9, last)], max(8, n_text + 2))
+    # 줄임말 자체는 공지에 거의 없어서, 정식 이름으로 찾은 결과를 원래 질문보다 더 믿는다
     if formal and not intent and kind not in ("latest", "soonest"):
-        hits = fuse_many([(1.0, hits), (0.9, S.search(formal, k=max(8, n_text + 2), today=today))], max(8, n_text + 2))
+        hits = fuse_many([(1.0, hits), (1.6, S.search(formal, k=max(8, n_text + 2), today=today))], max(8, n_text + 2))
     cat = _category(query) if kind == "normal" and not intent else ""
     if cat:
         have = {(h["board"], h["post_id"]) for h in hits[:n_text]}

@@ -17,6 +17,7 @@ import time
 from datetime import date, datetime
 
 import academic
+import campus
 import guard
 import rewrite
 import verify
@@ -70,6 +71,7 @@ SYSTEM = """당신은 한국항공대학교 공지사항 안내 도우미입니�
 - '[날짜 계산표]'가 있으면 "며칠 남았어/며칠 뒤야" 같은 질문의 일수와 요일은 표의 값만 쓰고 직접 계산하지 않습니다. 질문이 묻는 일정(예: 첫 수업, 마지막 수업, 제출 마감)에 해당하는 줄을 골라 답합니다.
 - '[학사일정 계산]'은 공지 날짜로 프로그램이 계산한 추정입니다. 종강일·주차·다음 학기 시험처럼 공지에 정확한 날짜가 없는 질문이면 이 계산을 근거로 답하되, 첫 문장에 '공지에 정확한 날짜는 없어서 추정한 날짜'라고 밝히고, 계산 과정(개강일 → 몇 주차가 언제 → 기말시험·보강기간)을 2~4줄로 보여 주고, 근거 공지 번호를 붙이고, 마지막에 학교 공식 학사일정에서 확인하라고 안내합니다. 날짜와 남은 날수를 직접 계산하지 말고 계산 결과에 적힌 값만 씁니다. '(공지)'로 표시된 날짜는 공지 근거, '(예상)'은 추정이라고 구분해 말합니다.
 - 질문의 주제와 직접 관련된 공지만 근거로 씁니다. 다른 대학(학점교류 대상 학교 등)의 안내문·첨부에 적힌 규정을 우리 학교 기준처럼 말하지 않습니다.
+- '[학교 용어]'가 있으면 질문 속 줄임말의 뜻입니다. 공지에서 그 정식 이름(연도별 이름 포함)에 해당하는 내용을 찾아 답하고, 첫 문장에서 정식 이름으로 한 번 풀어 줍니다. 학번에 따라 이름이 다르면 질문자의 학번에 맞는 이름만 쓰고, 학번을 모르면 이름별로 나눠 짧게 알려 줍니다. 연도별 이름은 이해를 돕는 참고이니 그 자체를 졸업요건 같은 규정의 근거로 쓰지 않습니다.
 - 질문이 셔틀·통학버스, 도서관, 학식, 기숙사, 수강신청처럼 학교 생활을 이름 없이 물으면 우리 학교 것을 묻는 말입니다. 외부 행사장 셔틀이나 다른 대학의 일정으로 대신 답하지 않습니다.
 - 다음 학기 일정을 물었는데 그 공지가 아직 없으면 없다고 먼저 말하고, 목록에 지난해 같은 학기 공지가 있으면 "작년 같은 학기에는 ○월 ○일이었어요(올해 일정은 다를 수 있어요)"라고 참고로 알려 줍니다.
 - 목록은 전체 공지 중 일부입니다. "없어요"라고 단정하지 말고 "공지에서 찾지 못했어요"라고 말합니다.
@@ -222,6 +224,9 @@ def retrieve(query, today):
     """질문 -> (다시 쓴 결과, 질문 종류, 날짜 의도, 목록형 여부, 마감범위 여부, 보여줄 글 수, 검색 결과). 검색 시험(eval2/retrieval4.py)도 이걸 쓴다."""
     rw = rewrite.analyze(query)  # 질문 다시 쓰기: 유사어·오타·속어를 공지 제목에 쓰는 말로 + 질문 종류
     kind = rw["kind"]
+    formal = campus.official(query)  # 줄임말(항우기·컴공 …)을 정식 학과 이름으로 바꾼 문장. 줄임말이 없으면 ''
+    if kind == "offtopic" and formal:  # 학교 용어가 든 질문은 무관한 질문이 아니다
+        kind = "normal"
     if kind == "offtopic":
         return rw, kind, None, False, False, 0, []
     if kind == "soonest":  # '이 프로그램 마감까지 며칠 남았어?'는 특정 공지를 묻는 질문이지 '마감이 가장 빠른 순서' 질문이 아니다
@@ -263,6 +268,8 @@ def retrieve(query, today):
     if kind == "normal" and not intent and _NEXT_TERM.search(query) and not academic.wants_calendar(query):
         last = S.search(_same_term_last_year(today) + " " + (rw["terms"] or _NEXT_TERM.sub(" ", query)), k=3, today=today)
         hits = fuse_many([(1.0, hits), (0.9, last)], max(8, n_text + 2))
+    if formal and not intent and kind not in ("latest", "soonest"):
+        hits = fuse_many([(1.0, hits), (0.9, S.search(formal, k=max(8, n_text + 2), today=today))], max(8, n_text + 2))
     cat = _category(query) if kind == "normal" and not intent else ""
     if cat:
         have = {(h["board"], h["post_id"]) for h in hits[:n_text]}
@@ -333,7 +340,8 @@ def answer(question: str, history=None, today: date = None, on_delta=None) -> di
 
     low_relevance = False
     if hits and text_hits and not listing and not academic.wants_calendar(question):
-        rel = max(get_searcher().relevance(query), get_searcher().relevance(rw["terms"]) if rw["terms"] else 0.0)
+        rel = max(get_searcher().relevance(query), get_searcher().relevance(campus.official(query)) if campus.official(query) else 0.0,
+                  get_searcher().relevance(rw["terms"]) if rw["terms"] else 0.0)
         result["relevance"] = round(rel, 3)
         low_relevance = rel < RELEVANCE_MIN
 
@@ -389,6 +397,7 @@ def answer(question: str, history=None, today: date = None, on_delta=None) -> di
             docs += "\n\n" + cal_block
         when_note = f"[날짜 해석] {intent['note']}\n\n" if intent and intent.get("note") else ""
         when_note += KIND_HINTS[kind] + "\n\n" if kind in KIND_HINTS else ""
+        when_note += campus.note(query)
         when_note += profile_note(rw.get("profile"), today)
         msgs.append({"role": "user", "content":
                      f"오늘 날짜: {today.isoformat()}({'월화수목금토일'[today.weekday()]}요일)\n\n[공지]\n{docs}\n\n{hist_note}{when_note}[질문]\n{question}"})

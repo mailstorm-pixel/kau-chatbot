@@ -10,12 +10,14 @@
 
 결과는 data/rewrite_cache.jsonl 에 저장해 같은 질문은 다시 부르지 않는다.
 """
+import hashlib
 import json
 import os
 import re
 import threading
 from collections import Counter
 
+import campus
 import guard
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -32,6 +34,7 @@ SYSTEM = """당신은 한국항공대학교 공지 검색의 '질문 정리기'�
   · 오타·줄임말·속어를 풀어 쓴다 (예: 졸인제→졸업인증제, 강평→강의평가).
   · 질문에 이미 있는 핵심 낱말도 함께 둔다. 질문에 없는 사실을 지어내지 않는다. 확신 없으면 비워 둔다.
   · 낱말은 '그 공지만 가리키는 구체적인 이름'으로 3~6개만 고른다. 신청·모집·안내·프로그램·장학금·지원 같은 흔한 말은 질문이 실제로 그것을 물을 때만 넣는다.
+  · 질문 앞에 '[학교 용어]'가 있으면 줄임말의 뜻풀이다. 줄임말 대신 그 정식 이름을 쓰고, 학과를 말한 질문은 offtopic 으로 보지 않는다.
 - topics: 질문이 서로 다른 주제 2~4개를 함께 묻는 경우(예: "휴학·복학·전과 일정 정리", "융합전공이랑 복수전공 비교")에만, 주제마다 검색어(공지 제목에 쓰는 낱말 1~3개)를 한 항목씩 적는다. 주제가 하나면 빈 목록 [].
 - kind: 아래 중 하나.
   normal  보통의 질문
@@ -57,6 +60,11 @@ _mem = None
 _glossary = None
 
 
+def _version():
+    """지시문이나 용어 사전이 바뀌면 예전에 저장해 둔 결과를 쓰지 않도록 붙이는 표시."""
+    return hashlib.md5((SYSTEM + repr([(g["id"], g["names"], g["years"]) for g in campus.GROUPS])).encode()).hexdigest()[:8]
+
+
 def _load():
     global _mem
     if _mem is None:
@@ -65,7 +73,8 @@ def _load():
             for line in open(CACHE, encoding="utf-8"):
                 try:
                     r = json.loads(line)
-                    _mem[r["q"]] = r["r"]
+                    if r.get("v") == _version():
+                        _mem[r["q"]] = r["r"]
                 except Exception:
                     pass
     return _mem
@@ -106,7 +115,7 @@ def analyze(question: str, docs=None) -> dict:
         r = chat._client(timeout=10.0, retries=0).messages.create(
             model=MODEL, max_tokens=300,
             system=SYSTEM + "\n\n[이 학교 공지 제목에 자주 나오는 낱말]\n" + _glossary,
-            messages=[{"role": "user", "content": q[:300]}])
+            messages=[{"role": "user", "content": campus.note(q) + q[:300]}])
         text = "".join(b.text for b in r.content if b.type == "text")
         m = re.search(r"\{.*\}", text, re.S)
         data = json.loads(m.group(0))
@@ -133,7 +142,7 @@ def analyze(question: str, docs=None) -> dict:
         with _lock:
             mem[q] = res
             with open(CACHE, "a", encoding="utf-8") as f:
-                f.write(json.dumps({"q": q, "r": res}, ensure_ascii=False) + "\n")
+                f.write(json.dumps({"q": q, "v": _version(), "r": res}, ensure_ascii=False) + "\n")
         return dict(out, **res, cost_krw=round(cost, 3))
     except Exception:
         return out

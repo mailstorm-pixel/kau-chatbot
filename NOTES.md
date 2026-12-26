@@ -69,7 +69,7 @@
 터미널(맥의 "터미널" 앱)에서 한 줄씩 입력해요.
 
 ```bash
-cd ~/Desktop/claude/kau-chatbot
+cd ~/kau-chatbot
 ```
 
 처음 한 번만 (부품 설치):
@@ -126,7 +126,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 ## 실행
 ```bash
-cd ~/Desktop/claude/kau-chatbot
+cd ~/kau-chatbot
 ```
 처음 한 번 (부품 설치):
 ```bash
@@ -232,7 +232,7 @@ cd ~/Desktop/claude/kau-chatbot
 ("이미 사용 중(Address already in use)"이라고 나오면 벌써 켜져 있는 거예요.)
 
 ```bash
-cd ~/Desktop/claude/kau-chatbot && .venv/bin/python server.py
+cd ~/kau-chatbot && .venv/bin/python server.py
 ```
 
 ---

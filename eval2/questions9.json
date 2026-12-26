@@ -1,0 +1,454 @@
+{
+ "today": "2026-12-22",
+ "note": "학생 역할 새 질문(hold-out). 기준일 12/22. 시험 전에 고정, 사후 사람 채점.",
+ "questions": [
+  {
+   "id": "N01",
+   "type": "신입생",
+   "question": "신입생인데 수강신청 언제 해?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N02",
+   "type": "신입생",
+   "question": "새내기 기숙사 신청 어떻게 해요",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N03",
+   "type": "신입생",
+   "question": "학교 셔틀버스 시간표 어디서 봐?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N04",
+   "type": "신입생",
+   "question": "장학금 뭐 있어",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N05",
+   "type": "신입생",
+   "question": "동아리 모집 언제 해?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N06",
+   "type": "편입생",
+   "question": "편입생도 교환학생 갈 수 있어?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N07",
+   "type": "편입생",
+   "question": "편입학 학점 인정 신청 기간",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N08",
+   "type": "졸업예정",
+   "question": "졸업하려면 뭐 제출해야돼",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N09",
+   "type": "졸업예정",
+   "question": "졸업유예 신청 언제까지?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N10",
+   "type": "졸업예정",
+   "question": "졸업사정 결과 언제 나와요",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N11",
+   "type": "졸업예정",
+   "question": "취업 특강 이번주에 있어?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N12",
+   "type": "휴학생",
+   "question": "군휴학 중인데 받을 수 있는 장학금 있나요",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N13",
+   "type": "휴학생",
+   "question": "복학 신청 기간이 언제임",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N14",
+   "type": "재학생",
+   "question": "수강정정 기간 알려줘",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N15",
+   "type": "재학생",
+   "question": "계절학기 신청 언제부터",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N16",
+   "type": "재학생",
+   "question": "다음 학기 등록금 납부 언제야",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N17",
+   "type": "재학생",
+   "question": "성적 이의신청 어떻게 해",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N18",
+   "type": "재학생",
+   "question": "학교 도서관 시험기간 운영시간",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N19",
+   "type": "재학생",
+   "question": "교내 근로장학생 모집 있어?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N20",
+   "type": "재학생",
+   "question": "해외 인턴십 지원 가능한 거 있나",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N21",
+   "type": "재학생",
+   "question": "공모전 뭐 있어? 상금 큰 거",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N22",
+   "type": "재학생",
+   "question": "이번 주에 마감인 거 다 알려줘",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N23",
+   "type": "오타줄임",
+   "question": "수강싱청 기간",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N24",
+   "type": "오타줄임",
+   "question": "국장 신청 언제",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N25",
+   "type": "오타줄임",
+   "question": "교환학생 지원 ㅈㄱ",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N26",
+   "type": "오타줄임",
+   "question": "복전 신청",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N27",
+   "type": "오타줄임",
+   "question": "ㅈㅇ 장학 신청 방법",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N28",
+   "type": "오타줄임",
+   "question": "셔틀 첫차 몇시",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N29",
+   "type": "복합조건",
+   "question": "24학번 컴공인데 복수전공 신청하려면 어떻게 해야하고 언제까지야?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N30",
+   "type": "복합조건",
+   "question": "3학년 재학생이 지원할 수 있는 해외 프로그램 중 비용 지원되는 것",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N31",
+   "type": "복합조건",
+   "question": "창업 관련 공모전이나 지원사업 중 아직 신청 가능한 것만",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N32",
+   "type": "복합조건",
+   "question": "대학원 진학 설명회랑 취업박람회 일정 둘 다 알려줘",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N33",
+   "type": "무공지",
+   "question": "학식 메뉴 오늘 뭐야",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N34",
+   "type": "무공지",
+   "question": "기숙사 와이파이 안돼요 어떡해",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N35",
+   "type": "무공지",
+   "question": "총장님 이름이 뭐야",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N36",
+   "type": "무공지",
+   "question": "항공운항학과 입학 커트라인",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N37",
+   "type": "한영표기",
+   "question": "카우 빌드업 프로그램 뭐야",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N38",
+   "type": "한영표기",
+   "question": "에이아이 해커톤 일정",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N39",
+   "type": "한영표기",
+   "question": "링크 사업단 프로그램 알려줘",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N40",
+   "type": "한영표기",
+   "question": "캡스톤 디자인 경진대회",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N41",
+   "type": "이어묻기",
+   "question": "그거 마감 언제야?",
+   "history": [
+    {
+     "role": "user",
+     "content": "교환학생 모집 알려줘"
+    }
+   ],
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N42",
+   "type": "이어묻기",
+   "question": "대상은?",
+   "history": [
+    {
+     "role": "user",
+     "content": "해외 인턴십 지원 가능한 거 있나"
+    }
+   ],
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "N43",
+   "type": "이어묻기",
+   "question": "신청 방법도 알려줘",
+   "history": [
+    {
+     "role": "user",
+     "content": "장학금 뭐 있어"
+    }
+   ],
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  }
+ ]
+}

@@ -1,0 +1,246 @@
+{
+ "today": "2026-12-22",
+ "note": "최종 채점용 보류 질문. questions9 를 보고 고친 뒤, 답을 보기 전에 고정. 고치는 데 쓰지 않는다.",
+ "questions": [
+  {
+   "id": "P01",
+   "type": "보류",
+   "question": "수강취소 언제까지 돼?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P02",
+   "type": "보류",
+   "question": "재수강 신청 기간 있어?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P03",
+   "type": "보류",
+   "question": "편입생 수강신청 날짜",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P04",
+   "type": "보류",
+   "question": "다음학기 휴학하려면 언제 신청해?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P05",
+   "type": "보류",
+   "question": "다음 학기 기숙사 신청 언제쯤 해?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P06",
+   "type": "보류",
+   "question": "장학금 신청하고 싶은데 지금 되는 거 있어?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P07",
+   "type": "보류",
+   "question": "멘토링 지원 언제까지야",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P08",
+   "type": "보류",
+   "question": "캠프 신청할 수 있는 거",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P09",
+   "type": "보류",
+   "question": "통학버스 정류장 어디야",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P10",
+   "type": "보류",
+   "question": "도서관 몇시까지 해?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P11",
+   "type": "보류",
+   "question": "국민대 계절학기 수강신청 언제였어?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P12",
+   "type": "보류",
+   "question": "학점교류 신청하는 법",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P13",
+   "type": "보류",
+   "question": "학생회관 전화번호 뭐야",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P14",
+   "type": "보류",
+   "question": "총학생회장 누구야",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P15",
+   "type": "보류",
+   "question": "교수님 연구실 위치 알려줘",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P16",
+   "type": "보류",
+   "question": "맛집 추천해줘",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P17",
+   "type": "보류",
+   "question": "전과 신청 24학번도 돼?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P18",
+   "type": "보류",
+   "question": "토익 없이 졸업 가능?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P19",
+   "type": "보류",
+   "question": "종강 언제임",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P20",
+   "type": "보류",
+   "question": "다음주에 마감되는 거 있어?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P21",
+   "type": "보류",
+   "question": "예비군 훈련이면 출석 인정돼?",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P22",
+   "type": "보류",
+   "question": "증명서 발급 어디서 해",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P23",
+   "type": "보류",
+   "question": "등록금 분납 되나요",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "P24",
+   "type": "보류",
+   "question": "근로장학 하고싶은데",
+   "expect": "",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  }
+ ]
+}

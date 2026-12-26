@@ -1,0 +1,72 @@
+# -*- coding: utf-8 -*-
+"""답변 품질 규칙 시험 (AI 키·공지 DB 없이 돈다): python3 -m unittest discover -s tests -v"""
+import os
+import sys
+import unittest
+from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import campus  # noqa: E402
+import chat  # noqa: E402
+import verify  # noqa: E402
+from search import asks_exchange  # noqa: E402
+
+TODAY = date(2026, 12, 22)
+
+
+class Verify(unittest.TestCase):
+    def test_dotted_date_in_notice(self):  # 공지의 "11. 23.(월)" 표기를 못 읽어 맞는 답에 경고가 붙던 문제
+        self.assertEqual(verify.unsupported("11/23(월)부터 11월 24일까지예요", "11. 23.(월) 09:00 ~\n11. 24.(화) 16:30", TODAY), [])
+
+    def test_this_week_range(self):
+        self.assertEqual(verify.unsupported("이번 주(12/21~12/27)에는 없어요", "공지", TODAY), [])
+
+    def test_wrong_date_still_flagged(self):
+        self.assertEqual(verify.unsupported("마감은 11월 25일이에요", "11. 23.(월) ~ 11. 24.(화)", TODAY), ["11월 25일"])
+
+
+class Exchange(unittest.TestCase):
+    def test_own_school(self):
+        for q in ("수강정정 기간 알려줘", "항공대 수강신청 언제야", "최대 학점이 몇이야"):
+            self.assertFalse(asks_exchange(q), q)
+
+    def test_other_school(self):
+        for q in ("학점교류 신청 기간", "인하대 계절학기 수강신청", "다른 학교에서 계절학기 듣기"):
+            self.assertTrue(asks_exchange(q), q)
+
+
+class Category(unittest.TestCase):
+    def test_only_generic_questions(self):
+        self.assertEqual(chat._category("장학금 신청 방법 알려줘"), "장학")
+        self.assertEqual(chat._category("혁신인재장학금 신청 방법"), "")
+        self.assertEqual(chat._category("수강정정 기간"), "")
+
+    def test_same_term_last_year(self):
+        self.assertEqual(chat._same_term_last_year(date(2026, 12, 22)), "2026학년도 1학기")
+        self.assertEqual(chat._same_term_last_year(date(2027, 2, 1)), "2026학년도 1학기")
+        self.assertEqual(chat._same_term_last_year(date(2027, 4, 1)), "2026학년도 2학기")
+
+
+class Campus(unittest.TestCase):
+    def ids(self, q):
+        return [g["id"] for _, g in campus.find(q)]
+
+    def test_department_abbreviations(self):
+        for q, want in {"항우기 전과 조건": ["항우기"], "우기 과사 어디야": ["항우기"], "24학번우기인데 복전": ["항우기"], "전정 졸업요건": ["항전정"],
+                        "전정이 어디 과야": ["항전정"], "컴공전과 돼?": ["컴공"], "컴공이랑 소학 차이": ["컴공", "소학"], "항교물법 졸업": ["항교물"],
+                        "자전 전공 선택": ["자전"], "소프트 졸업요건": ["소학"]}.items():
+            self.assertEqual(self.ids(q), want, q)
+
+    def test_other_meanings_untouched(self):
+        for q in ("요리 배우기 프로그램", "동남아 우기 여행", "장마랑 우기 차이", "안전정보 교육", "도전정신 공모전", "전정기관 이상", "자전거 등록",
+                  "지구 자전 속도", "소학교 봉사", "항공기 정비", "결과사진 언제 나와", "통과사유", "소프트웨어 교육", "소프트 스킬 특강", "학과사무실 위치"):
+            self.assertEqual(campus.official(q), "", q)
+            self.assertEqual(campus.note(q), "", q)
+
+    def test_office(self):
+        self.assertIn("사무실", campus.official("전정 과사 전화번호"))
+        self.assertIn("항공전자정보공학부", campus.official("전정 과사 전화번호"))
+
+
+if __name__ == "__main__":
+    unittest.main()

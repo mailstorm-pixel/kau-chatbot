@@ -10,14 +10,14 @@ AI 가 쓴 답에서 위험한 값(날짜·시각·금액·학점·점수·인�
 - 근거 글 전체에서 숫자를 찾으므로, 다른 공지의 숫자와 우연히 같으면 통과한다(놓치는 쪽으로 기운다).
 """
 import re
-from datetime import date
+from datetime import date, timedelta
 
 _UNIT = r"(?:만\s*원|천\s*원|억\s*원|원|학점|점|명|%|퍼센트|시간|분|개월|팀|회|km|㎞|kg|배)"
 _NUM_UNIT = re.compile(r"(?<![\d.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(" + _UNIT + ")")
 _PHONE = re.compile(r"\b0\d{1,2}-\d{3,4}-\d{4}\b")
 _TIME = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)")
 _MD_KO = re.compile(r"(\d{1,2})\s*월\s*(\d{1,2})\s*일")
-_MD_SL = re.compile(r"(?<![\d.])(\d{1,2})\s*[/.]\s*(\d{1,2})(?![\d/.]|\s*학점)")
+_MD_SL = re.compile(r"(?<![\d.])(\d{1,2})\s*[/.]\s*(\d{1,2})(?!\d|[/.]\s?\d|\s*학점)")  # 뒤에 점이 붙은 "11. 23.(월)"도 날짜로 읽는다
 _YMD = re.compile(r"(20\d\d)\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
 _CITE = re.compile(r"\[\d+\]")
 
@@ -58,7 +58,10 @@ def unsupported(answer, evidence, today=None, question=""):
     ev = (evidence or "") + "\n" + (question or "")
     ev_nums, ev_dates = _numbers(ev), _dates(ev)
     if today:
-        ev_dates.add((today.month, today.day))
+        # 오늘과 '이번 주·다음 주'의 시작·끝 날짜는 답이 기간을 풀어 말할 때 쓰는 값이라 근거에 없어도 된다
+        monday = today - timedelta(days=today.weekday())
+        for dt in [today] + [monday + timedelta(days=n) for n in (0, 4, 6, 7, 11, 13)]:
+            ev_dates.add((dt.month, dt.day))
         ev_nums.update({str(today.year), str(today.month), str(today.day)})
     bad = []
     for m, d in sorted(_dates(ans)):

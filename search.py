@@ -79,7 +79,7 @@ SYNONYMS = [
     ["도서관", "학술정보관"],
     ["학식", "학생식당"],
     ["근로장학", "근로학생"],
-    ["수강정정", "수강변경"],
+    ["수강정정", "수강변경", "수강신청변경"],
     # 영어로 적힌 공지 제목 ↔ 학생이 한글로 쓰는 말 (로마자 발음 비교로 못 잡는 것까지 같이 묶는다)
     ["빌더스", "빌더", "builders", "builder"], ["챌린지", "challenge"], ["에이아이", "ai"],
     ["챗봇", "chatbot"], ["해커톤", "hackathon"], ["아이디어톤", "ideathon"], ["메이커톤", "makeathon"],
@@ -89,6 +89,18 @@ SYNONYMS = [
     ["종합정보시스템", "종정시", "his"], ["총학생회", "총학"], ["오픽", "opic"], ["토플", "toefl"], ["텝스", "teps"],
     ["프로그래밍", "programming"], ["코딩", "coding"],
 ]
+
+
+# 다른 대학에 가서 듣는 '학점교류' 안내: 학교마다 한 건씩 올라와 수가 많다. 질문이 학점교류나 다른 대학을 말하지 않았으면
+# 우리 학교 일정을 밀어내지 않게 점수를 깎는다 (예: '수강정정 기간'에 다른 대학 정정 기간만 나오던 문제)
+_EXCHANGE_TITLE = re.compile(r"학점\s*교류")
+_EXCHANGE_Q = re.compile(r"교류|타\s*대|다른\s*(?:대학|학교)|(?<!항공)(?<!항)대학교에서|[가-힣]{2}대(?:학교)?(?=$|[\s에의로랑]|학점|계절)")
+_OWN_SCHOOL = re.compile(r"(?:한국)?항공대(?:학교)?|한항대|항대|우리\s*(?:대학|학교)")
+EXCHANGE_FACTOR = 0.35
+
+
+def asks_exchange(q: str) -> bool:
+    return bool(_EXCHANGE_Q.search(_OWN_SCHOOL.sub(" ", q or "")))
 
 
 def expand(q: str) -> str:
@@ -343,6 +355,18 @@ class Searcher:
             question = topic
         return self._search(question, k, today, allowed, intent)
 
+    def open_in_category(self, word, today, k=3):
+        """갈래 말('장학'·'공모전' …)이 제목에 있거나 본문·그림 글자에 여러 번 나오고 지금 신청을 받는 공지. 제목에 있는 것 먼저, 마감 빠른 순."""
+        rows = []
+        for i, d in enumerate(self.docs):
+            if status(d["period"], today) != "open" or d["period"].get("approx"):
+                continue
+            in_title = word in (d["title"] or "")
+            if in_title or ((d["body"] or "") + (d["ocr"] or "")).count(word) >= 3:
+                rows.append(((not in_title, d["period"]["end"]), i))
+        rows.sort()
+        return [self._hit(i, 1.0, today) for _, i in rows[:k]]
+
     @staticmethod
     def _ends_between(d, lo, hi):
         p = d["period"]
@@ -369,6 +393,7 @@ class Searcher:
         return [self._hit(i, 1.0, today) for _, i in rows[:k]]
 
     def _search(self, question, k, today, allowed, intent):
+        exchange = asks_exchange(question)
         ph = self.phonetic(question)
         question = expand(question) + (" " + ph if ph else "")
         qg = Counter(query_grams(question))
@@ -399,6 +424,8 @@ class Searcher:
                 continue
             d = self.docs[i]
             s *= self._recency(d, today)
+            if not exchange and _EXCHANGE_TITLE.search(d["title"] or ""):
+                s *= EXCHANGE_FACTOR
             if intent:
                 st = status(d["period"], today)
                 s *= STATUS_FACTOR[st]

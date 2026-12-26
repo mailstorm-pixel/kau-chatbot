@@ -1,0 +1,106 @@
+{
+ "today": "2026-12-26",
+ "note": "학교 용어(학과 줄임말) 질문. 근거: 학사공지 11550·10928. 실제 AI 답 채점용.",
+ "questions": [
+  {
+   "id": "T01",
+   "type": "용어",
+   "question": "우기 과사 어디 있고 전화번호 뭐야",
+   "expect": "02-300-0100, 0170 / 기계관 300호",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "T02",
+   "type": "용어",
+   "question": "전정 과사 번호",
+   "expect": "02-300-0120, 0130 / 기계관 428호",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "T03",
+   "type": "용어",
+   "question": "나 23학번 우기인데 전과하면 몇 학년까지 가능해?",
+   "expect": "2024학번까지: 2·3학년 전과. 23학번을 항공우주및기계공학부로 이해",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "T04",
+   "type": "용어",
+   "question": "24학번 컴공이랑 25학번 컴공이 달라?",
+   "expect": "24=컴퓨터공학과, 25~=AI융합대학 컴퓨터공학전공",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "T05",
+   "type": "용어",
+   "question": "컴공으로 전과하려면 학점 몇이어야 돼",
+   "expect": "컴퓨터공학과 평점평균 3.0 이상(2024학번까지)",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "T06",
+   "type": "용어",
+   "question": "항교물 전과할 때 토익 필요해?",
+   "expect": "점수 제출 필요, 기준점수 없음",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "T07",
+   "type": "용어",
+   "question": "스드공에서 전정으로 전과 가능?",
+   "expect": "신청대상·조건 안내, 전기전자공학과 3.0 이상",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "T08",
+   "type": "용어",
+   "question": "소학 과사 전화번호",
+   "expect": "02-300-0180",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "T09",
+   "type": "용어",
+   "question": "자전인데 전과 돼?",
+   "expect": "주전공 선택 후 1년 이상 이수 뒤 가능",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  },
+  {
+   "id": "T10",
+   "type": "용어",
+   "question": "동남아 우기 때 해외봉사 있어?",
+   "expect": "우기=학과로 해석하면 안 됨",
+   "forbid": "",
+   "post_ids": [],
+   "facts": [],
+   "mode": "answer"
+  }
+ ]
+}

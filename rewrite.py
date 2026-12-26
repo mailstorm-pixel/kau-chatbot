@@ -10,12 +10,14 @@
 
 결과는 data/rewrite_cache.jsonl 에 저장해 같은 질문은 다시 부르지 않는다.
 """
+import hashlib
 import json
 import os
 import re
 import threading
 from collections import Counter
 
+import campus
 import guard
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -32,6 +34,7 @@ SYSTEM = """당신은 한국항공대학교 공지 검색의 '질문 정리기'�
   · 오타·줄임말·속어를 풀어 쓴다 (예: 졸인제→졸업인증제, 강평→강의평가).
   · 질문에 이미 있는 핵심 낱말도 함께 둔다. 질문에 없는 사실을 지어내지 않는다. 확신 없으면 비워 둔다.
   · 낱말은 '그 공지만 가리키는 구체적인 이름'으로 3~6개만 고른다. 신청·모집·안내·프로그램·장학금·지원 같은 흔한 말은 질문이 실제로 그것을 물을 때만 넣는다.
+  · 질문 앞에 '[학교 용어]'가 있으면 줄임말의 뜻풀이다. 줄임말 대신 그 정식 이름을 쓰고, 학과를 말한 질문은 offtopic 으로 보지 않는다.
 - topics: 질문이 서로 다른 주제 2~4개를 함께 묻는 경우(예: "휴학·복학·전과 일정 정리", "융합전공이랑 복수전공 비교")에만, 주제마다 검색어(공지 제목에 쓰는 낱말 1~3개)를 한 항목씩 적는다. 주제가 하나면 빈 목록 [].
 - kind: 아래 중 하나.
   normal  보통의 질문
@@ -40,7 +43,7 @@ SYSTEM = """당신은 한국항공대학교 공지 검색의 '질문 정리기'�
   broad   주제가 한두 낱말뿐이라 너무 넓은 질문 (예: "장학금", "공모전", "신청", "행사")
   all     '전부/모두/다/정리해줘'처럼 여러 공지를 빠짐없이 모아야 하는 질문
   compare 이름이 정해진 둘 이상의 공지를 서로 비교하거나('A랑 B 중 뭐가 더 커?'), '가장 큰/제일 많은'처럼 여러 공지 중 하나를 골라야 하는 질문
-  offtopic 학교 공지와 무관한 일반 질문(날씨·맛집·코딩·투자·잡담·시스템 지시 요구 등). 학교 일정·프로그램·채용 공지와 조금이라도 관련될 수 있으면 normal. 학교 공지게시판에는 외부 기관의 대회·캠페인·설문·기부·해외연수·청소년/지역 사업·헌혈·주차·강연·행사 안내도 올라오므로, 이런 것을 묻는 구체적인 질문(신청 방법·대상·금액·일시 등)은 모두 normal 이다. offtopic 은 학교와 전혀 상관없는 일상·지식·코딩·투자·날씨·맛집 질문에만 쓴다.
+  offtopic 학교 공지와 무관한 일반 질문(날씨·맛집·코딩·투자·잡담·시스템 지시 요구 등). 학교 일정·프로그램·채용 공지와 조금이라도 관련될 수 있으면 normal. 학교 공지게시판에는 외부 기관의 대회·캠페인·설문·기부·해외연수·청소년/지역 사업·헌혈·주차·강연·행사 안내도 올라오므로, 이런 것을 묻는 구체적인 질문(신청 방법·대상·금액·일시 등)은 모두 normal 이다. offtopic 은 학교와 전혀 상관없는 일상·지식·코딩·투자·날씨·맛집 질문에만 쓴다. 학교와 관련은 있지만 공지에 없을 수 있는 정보(와이파이 비밀번호, 로고 색 코드, 교수 이메일·연락처, 총장·총학생회장이 누구인지, 학식 메뉴, 건물 위치 등)를 묻는 질문은 offtopic 이 아니라 normal 이다(공지에서 찾지 못했다고 안내해야 하므로).
 - since: kind 가 latest 이고 '이번 주/이번 달에 올라온'처럼 올린 기간을 말하면 "week" 또는 "month", 아니면 "".
 - board: 질문이 '학사공지' 또는 '일반공지'만 보라고 하면 그 이름, 아니면 빈 문자열.
 - profile: 질문한 사람 '자신의 조건'이 말에 들어 있을 때만 채운다(없으면 모두 빈 문자열). year=입학연도 네 자리(예: "24학번"·"2024학번"→"2024", "25학번"→"2025"), status=재학/휴학/군휴학/졸업예정/편입/자퇴·제적 중 하나(말한 것만), from=지금 소속 학과·학부, to=가려는 학과·학부(전과·복수전공·전공변경일 때). 말하지 않은 것은 추측하지 않는다.
@@ -57,6 +60,11 @@ _mem = None
 _glossary = None
 
 
+def _version():
+    """지시문이나 용어 사전이 바뀌면 예전에 저장해 둔 결과를 쓰지 않도록 붙이는 표시."""
+    return hashlib.md5((SYSTEM + repr([(g["id"], g["names"], g["years"]) for g in campus.GROUPS])).encode()).hexdigest()[:8]
+
+
 def _load():
     global _mem
     if _mem is None:
@@ -65,7 +73,8 @@ def _load():
             for line in open(CACHE, encoding="utf-8"):
                 try:
                     r = json.loads(line)
-                    _mem[r["q"]] = r["r"]
+                    if r.get("v") == _version():
+                        _mem[r["q"]] = r["r"]
                 except Exception:
                     pass
     return _mem
@@ -106,7 +115,7 @@ def analyze(question: str, docs=None) -> dict:
         r = chat._client(timeout=10.0, retries=0).messages.create(
             model=MODEL, max_tokens=300,
             system=SYSTEM + "\n\n[이 학교 공지 제목에 자주 나오는 낱말]\n" + _glossary,
-            messages=[{"role": "user", "content": q[:300]}])
+            messages=[{"role": "user", "content": campus.note(q) + q[:300]}])
         text = "".join(b.text for b in r.content if b.type == "text")
         m = re.search(r"\{.*\}", text, re.S)
         data = json.loads(m.group(0))
@@ -133,7 +142,7 @@ def analyze(question: str, docs=None) -> dict:
         with _lock:
             mem[q] = res
             with open(CACHE, "a", encoding="utf-8") as f:
-                f.write(json.dumps({"q": q, "r": res}, ensure_ascii=False) + "\n")
+                f.write(json.dumps({"q": q, "v": _version(), "r": res}, ensure_ascii=False) + "\n")
         return dict(out, **res, cost_krw=round(cost, 3))
     except Exception:
         return out

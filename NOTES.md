@@ -368,3 +368,11 @@ cd ~/Desktop/claude/kau-chatbot && .venv/bin/python server.py
 - 장애 대응: AI 호출 30초 시간초과 + 1회 재시도(기본값은 10분·2회), 다시 쓰기는 10초·재시도 없음. 실패해도 오류 화면 대신 안내 문구 + 검색된 근거 공지 카드. 연속 3번 실패하면 20초간 AI 를 건너뛰고 바로 안내(`guard.ai_down`).
 - 스트리밍: `POST /api/chat/stream`(SSE: start/delta/final/error). 위젯은 글자가 오는 대로 보여 주다 final 에서 근거 카드·검증 문구가 붙은 완성본으로 교체. 미지원 브라우저는 `/api/chat` 로 대체. 단계별 시간은 답 JSON 의 `timings`(prep/llm/first_token)와 usage.jsonl 에 기록.
 - 시험: `python3 -m unittest discover -s tests`(AI·DB 없이 18개), 실제 AI 점검은 맥북에서 `eval2/defense_check.py`.
+
+## 학교 용어와 답변 약점 고치기 (2026-12-26)
+- `campus.py`: 줄임말(항우기·우기·전정·컴공·항교물 …)을 정식 학과 이름과 연도별 이름으로 잇는 사전(0원). 검색어를 정식 이름으로 바꿔 한 번 더 찾고, 뜻풀이를 `[학교 용어]`로 AI 에게 넘긴다. 새 말은 공지나 재학생에게 확인한 뒤에만 넣는다. '배우기'·'안전정보'처럼 다른 낱말의 일부는 바꾸지 않는다(`tests/test_quality.py`).
+- 다른 대학 학점교류 안내는 질문이 교류나 다른 대학을 말하지 않으면 뒤로 민다(`search.EXCHANGE_FACTOR`).
+- '장학금 신청 방법'처럼 갈래만 물으면 지금 신청 받는 공지를 따로 챙겨 넣는다(`Searcher.open_in_category`).
+- '다음 학기 …' 질문은 지난해 같은 학기 공지도 함께 찾는다. `verify.py` 는 "11. 23.(월)" 표기를 날짜로 읽는다.
+- `data/rewrite_cache.jsonl` 은 지시문·사전이 바뀌면 옛 결과를 쓰지 않는다(처음 한 번씩 다시 부른다).
+- 실제 AI 답으로는 재시험하지 않았다(사용자 결정). 시험지: `eval2/questions10.json`(보류 24), `questions11.json`(용어 10).

@@ -54,12 +54,12 @@ class Campus(unittest.TestCase):
     def test_department_abbreviations(self):
         for q, want in {"항우기 전과 조건": ["항우기"], "우기 과사 어디야": ["항우기"], "24학번우기인데 복전": ["항우기"], "전정 졸업요건": ["항전정"],
                         "전정이 어디 과야": ["항전정"], "컴공전과 돼?": ["컴공"], "컴공이랑 소학 차이": ["컴공", "소학"], "항교물법 졸업": ["항교물"],
-                        "자전 전공 선택": ["자전"]}.items():
+                        "자전 전공 선택": ["자전"], "소프트 졸업요건": ["소학"]}.items():
             self.assertEqual(self.ids(q), want, q)
 
     def test_other_meanings_untouched(self):
         for q in ("요리 배우기 프로그램", "동남아 우기 여행", "장마랑 우기 차이", "안전정보 교육", "도전정신 공모전", "전정기관 이상", "자전거 등록",
-                  "지구 자전 속도", "소학교 봉사", "항공기 정비", "결과사진 언제 나와", "통과사유", "학과사무실 위치"):
+                  "지구 자전 속도", "소학교 봉사", "항공기 정비", "결과사진 언제 나와", "통과사유", "소프트웨어 교육", "소프트 스킬 특강", "학과사무실 위치"):
             self.assertEqual(campus.official(q), "", q)
             self.assertEqual(campus.note(q), "", q)
 

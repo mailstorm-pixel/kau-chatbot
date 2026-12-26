@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import chat
+import devnote
 import guard
 from search import get_searcher
 
@@ -68,7 +69,10 @@ class Handler(BaseHTTPRequestHandler):
         if ctype.startswith("text/") or ctype.endswith("javascript"):
             ctype += "; charset=utf-8"
         with open(full, "rb") as f:
-            self._send(200, f.read(), ctype)
+            page = f.read()
+        if path == "index.html":  # 개발할 때만: 새 공지 수집이 멈췄으면 알림 띠를 붙인다 (기본 꺼짐, devnote.py)
+            page = devnote.add_banner(page, self.headers.get("Host", ""))
+        self._send(200, page, ctype)
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -185,5 +189,7 @@ if __name__ == "__main__":
     print("공지 색인 만드는 중...")
     s = get_searcher()
     print(f"공지 {len(s.docs)}개 준비 완료. AI 키: {'있음' if chat.has_key() else '없음 (검색만 동작)'}")
+    if os.environ.get("KAU_DEV") == "1" and devnote.message():
+        print("[개발용 알림]", devnote.message())
     print(f"브라우저에서 http://localhost:{PORT} 를 여세요. 끄려면 Ctrl+C")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

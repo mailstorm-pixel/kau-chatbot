@@ -47,6 +47,18 @@ class Category(unittest.TestCase):
         self.assertEqual(chat._same_term_last_year(date(2027, 4, 1)), "2026학년도 2학기")
 
 
+class ConfirmDate(unittest.TestCase):
+    def test_confirming_questions(self):
+        for q in ("AI융합전공 신청 서류 1월 15일까지 내면 되는 거지?", "전과 신청 1월 14일까지 맞아?", "휴학 신청 3월 29일까지야?", "복학 신청 내일까지 하면 돼?",
+                  "창업동아리 신청 1월 6일까지지?", "학기재수 1월 26일 마감 맞지?"):
+            self.assertTrue(chat.confirms_date(q), q)
+
+    def test_list_questions_untouched(self):
+        for q in ("내일까지 신청해야 하는 거 뭐 있지", "12월 20일까지 신청 받는 프로그램 알려줘", "이번 주 안에 끝나는 신청 알려줘", "오늘 마감하는 모집 있어?",
+                  "내일까지 내면 되는 거 있어?", "모레 마감인 신청도 있어?", "3일 안에 마감되는 프로그램 있어?", "복수전공 신청 언제까지야?"):
+            self.assertFalse(chat.confirms_date(q), q)
+
+
 class Campus(unittest.TestCase):
     def ids(self, q):
         return [g["id"] for _, g in campus.find(q)]

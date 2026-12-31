@@ -82,7 +82,7 @@ SYNONYMS = [
     ["수강정정", "수강변경", "수강신청변경"],
     # 영어로 적힌 공지 제목 ↔ 학생이 한글로 쓰는 말 (로마자 발음 비교로 못 잡는 것까지 같이 묶는다)
     ["빌더스", "빌더", "builders", "builder"], ["챌린지", "challenge"], ["에이아이", "ai"],
-    ["챗봇", "chatbot"], ["해커톤", "hackathon"], ["아이디어톤", "ideathon"], ["메이커톤", "makeathon"],
+    ["카우", "kau"], ["챗봇", "chatbot"], ["해커톤", "hackathon"], ["아이디어톤", "ideathon"], ["메이커톤", "makeathon"],
     ["멘토링", "mentoring"], ["인턴", "인턴십", "intern", "internship"],
     ["마이크로디그리", "microdegree"], ["드림클래스", "dreamclass"],
     ["오리엔테이션", "ot", "오티"], ["역량관리시스템", "scm", "학생역량관리시스템"],
@@ -212,9 +212,19 @@ class Searcher:
             self.lens.append(sum(tf.values()))
         # 영어 제목 낱말 사전 (한글 외래어 질문을 영어 제목과 이어 주는 데 씀)
         freq = Counter(w for d in self.docs for w in set(re.findall(r"[a-z]{4,}", (d["title"] or "").lower())))
+        # 'Build-up'·'Learning Crew'처럼 영어 낱말 둘이 이어진 제목: 한글로는 '빌드업'·'러닝크루'처럼 붙여 쓰므로 둘을 이은 말도 사전에 넣는다
+        pairs = Counter()
+        for d in self.docs:
+            seen = set()
+            for a, b in re.findall(r"(?<![a-z])([a-z]{2,})[ \-](?=([a-z]{2,})(?![a-z]))", (d["title"] or "").lower()):
+                if len(a + b) >= 5 and (a, b) not in seen:
+                    seen.add((a, b))
+                    pairs[(a, b)] += 1
         self.latin = defaultdict(list)
         for w, c in freq.items():
             self.latin[latin_skeleton(w)].append((c, w))
+        for (a, b), c in pairs.items():
+            self.latin[latin_skeleton(a + b)].append((c, f"{a} {b}"))
         self.title_text = " ".join(_clean(d["title"]) for d in self.docs)
         self.acronyms = {}  # 한글로 읽은 약어 -> 영문 약어 (공지 제목에 실제로 쓰인 약어만)
         for ac in {a for d in self.docs for a in re.findall(r"(?<![A-Za-z])[A-Z]{2,6}(?![A-Za-z])", d["title"] or "")}:
@@ -234,14 +244,17 @@ class Searcher:
                 for rd, acs in self.acronyms.items():  # '아이씨티'·'유엔엘브이' 처럼 영문 약어를 한글로 읽어 쓴 말
                     if len(rd) >= 4 and (w == rd or w.startswith(rd)):
                         add += [a for a in acs if a not in add]
-            if w in self.title_text:
-                continue
+            in_title = w in self.title_text  # 한글 제목에도 쓰는 말('빌드업 프로젝트')이어도, 영어 제목('Build-up')과 발음이 똑같으면 같이 찾는다
             sk = hangul_skeleton(w)
             if len(sk) < 4:
                 continue
             exact = [x for _, x in sorted(self.latin.get(sk, []), reverse=True)]
+            if in_title:  # 이미 한글 제목에 있는 말은 영어 낱말 둘을 이은 제목('Build-up' 등)과 맞을 때만 덧붙인다 ('프로그램→program' 같은 흔한 말은 제외)
+                exact = [x for x in exact if " " in x]
             if exact:
                 found = exact[:2]
+            elif in_title:
+                continue
             elif len(sk) >= 6:
                 near = [(c, x) for k, lst in self.latin.items() if abs(len(k) - len(sk)) <= 1 and _edit1(sk, k) for c, x in lst]
                 found = [x for _, x in sorted(near, reverse=True)[:1]]

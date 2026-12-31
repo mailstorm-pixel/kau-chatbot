@@ -42,6 +42,7 @@ DEADLINE_TEXT_DOCS = 14   # 마감 날짜 범위 질문: 범위에 드는 공지
 DEADLINE_DOC_CHARS = 2000
 ALL_TEXT_DOCS = 16        # '전부·모두 알려줘'처럼 여러 공지를 빠짐없이 모아야 하는 질문: 공지를 더 많이, 공지마다 짧게
 ALL_DOC_CHARS = 1100
+EXTRA_TITLES = 20         # 같은 '전부·모두' 질문에서 본문을 못 보여 주는 나머지 후보: 제목·날짜만 한 줄씩 더 보여 준다 (비용은 질문당 0.2원 안팎)
 OFFTOPIC_ANSWER = "저는 한국항공대학교 공지 안내 도우미라서 이 질문에는 답하기 어려워요. 학교 공지(신청·일정·장학·프로그램 등)에 대해 물어봐 주세요."
 # AI 가 '찾지 못했다/답하기 어렵다'고 답한 글이면 근거 공지 카드를 붙이지 않는다 (엉뚱한 옛 공지가 근거처럼 붙는 것 방지)
 _DECLINE = re.compile(r"찾지 못했|찾을 수 없|답하기 어려|도와드리기 어려|관련이 없")
@@ -50,7 +51,7 @@ KIND_HINTS = {
     "soonest": "[질문 유형] 마감이 가장 빠른 신청을 묻는 질문이에요. 아래 목록은 마감이 빠른 순이고 이미 마감된 것은 빠져 있어요. 맨 위(마감이 가장 빠른 것)를 먼저 말하세요.",
     "broad": "[질문 유형] 주제가 너무 넓은 질문이에요. 지금 신청 가능한 것과 곧 시작하는 것만 한 줄씩 정리하고, 이미 마감된 것은 '마감된 것은 제외했어요' 한 줄로만 말한 뒤, 마지막에 어떤 대상·분야를 찾는지 되물어 주세요.",
     "compare": "[질문 유형] 둘 이상을 비교하거나 가장 ~한 것을 고르는 질문이에요. 목록에 실제로 적힌 금액·날짜·수치만 비교하고, 비교 대상 중 값을 찾지 못한 것이 있으면 목록 전체를 다시 확인한 뒤에도 없을 때만 '공지에서 찾지 못했다'고 하세요. '가장 ~하다'고 말할 때는 목록 안에서 비교한 범위(예: 목록의 공모전들)를 밝히세요.",
-    "all": "[질문 유형] 여러 공지를 빠짐없이 모아야 하는 질문이에요. 목록에 있는 해당 공지를 하나도 빼지 말고 한 줄씩(이름·핵심 날짜) 나열하세요. 목록에 없는 것은 지어내지 말고, 목록에 다 담기지 않았을 수 있다고 한 줄 덧붙이세요.",
+    "all": "[질문 유형] 여러 공지를 빠짐없이 모아야 하는 질문이에요. 목록에 있는 해당 공지를 하나도 빼지 말고 한 줄씩(이름·핵심 날짜) 나열하세요. 목록에 없는 것은 지어내지 말고, 목록에 다 담기지 않았을 수 있다고 한 줄 덧붙이세요. '제목만 보여 주는 추가 공지'도 질문에 맞으면 빼지 말고 넣되, 본문이 없어 모르는 내용은 모른다고 하세요.",
 }
 # 질문과 가장 잘 맞는 공지의 검색 점수가 '최대 가능 점수'의 이 비율보다 낮으면 '관련 공지 없음'으로 본다 (AI 안 부름).
 # 잡담·무관한 질문은 0.13~0.20(실측), 평범한 질문은 대개 0.25 이상이라, 정상 질문이 잘리지 않게 아주 보수적으로 잡았다.
@@ -159,13 +160,18 @@ _MULTI_SCHEDULE = re.compile(r"수강\s*신청")
 _APPLY_TITLE = re.compile(r"신청|모집|접수|공모|선발|지원|참가|응모|등록|마감|까지")
 
 
-def _doc_block(n, h, today=None, max_chars=MAX_DOC_CHARS, always_period=False):
+def _head(n, h, today=None, always_period=False):
     head = f"[{n}] ({h['board']}, {h['posted_at']}, {h['department'] or '부서 미상'}) {h['title']}"
     # 신청·모집 공지에만 붙인다 (성적확인 안내 같은 글에 '신청 기간'이라고 붙이면 다른 일정과 헷갈림)
     if today and h.get("period") and (always_period or (_APPLY_TITLE.search(h["title"] or "") and not _MULTI_SCHEDULE.search(h["title"] or ""))):
         period = describe(h["period"], today)
         if period:
             head += "\n" + period
+    return head
+
+
+def _doc_block(n, h, today=None, max_chars=MAX_DOC_CHARS, always_period=False):
+    head = _head(n, h, today, always_period)
     if h["kind"] != "text":
         return head + "\n(그림 공지: 본문 글이 없어 내용을 알 수 없음)"
     text = (h["body"] or "").strip()
@@ -266,7 +272,7 @@ def retrieve(query, today):
     elif kind == "soonest" and not intent:
         hits = S._open_list(today, max(8, n_text + 2), None, None)
     else:
-        k = max(8, n_text + 2)
+        k = max(8, n_text + 2) + (EXTRA_TITLES if wide and not listing else 0)
         fo = kind == "broad"
         hits = S.search(query if rw["terms"] else squery, k=k, today=today, force_open=fo, use_dates=not confirm)
         variants = [] if os.environ.get("KAU_NO_EXPAND") else (rw.get("variants") or [])  # 변형은 rewrite.EXPAND 가 켜졌을 때만 만들어짐
@@ -399,8 +405,17 @@ def answer(question: str, history=None, today: date = None, on_delta=None) -> di
                 shown.append(searcher.hit_for(doc, today))
                 return len(shown)
             cal_block = academic.facts(searcher.calendar(), today, ref, question)
-        max_chars = DEADLINE_DOC_CHARS if by_deadline else (LIST_DOC_CHARS if listing else (ALL_DOC_CHARS if (kind == "all" or len(rw.get("topics") or []) >= 2) else (3000 if kind == "compare" else MAX_DOC_CHARS)))
+        wide = kind == "all" or len(rw.get("topics") or []) >= 2
+        max_chars = DEADLINE_DOC_CHARS if by_deadline else (LIST_DOC_CHARS if listing else (ALL_DOC_CHARS if wide else (3000 if kind == "compare" else MAX_DOC_CHARS)))
         docs = "\n\n".join(_doc_block(i + 1, h, today, max_chars, always_period=by_deadline) for i, h in enumerate(shown))
+        if wide and not listing and not by_deadline and EXTRA_TITLES:  # 본문을 못 보여 준 나머지 후보도 제목·날짜는 알려 준다 ('학교별로 전부' 같은 질문이 몇 개만 보고 답하지 않게)
+            extra = [h for h in hits if h not in shown][:EXTRA_TITLES]
+            if extra:
+                base = len(shown)
+                shown.extend(extra)
+                docs += ("\n\n[제목만 보여 주는 추가 공지 — 본문이 없어 제목·날짜(·신청기간)만 알 수 있어요. 질문과 제목이 맞는 것만 골라 "
+                         "목록에 넣고, 본문이 필요한 내용(금액·자격 등)은 모른다고 하세요]\n"
+                         + "\n".join(_head(base + i + 1, h, today) for i, h in enumerate(extra)))
         if DAYCALC_Q.search(question):  # '며칠 남았어/뒤야': 일수·요일 계산은 코드가 해서 표로 넘긴다
             tbl = calc_table([(i + 1, h["title"], h["body"] + "\n" + h["ocr"], h["posted_at"])
                               for i, h in enumerate(shown) if h["kind"] == "text"][:3], query, today)

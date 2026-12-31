@@ -90,3 +90,32 @@ class Campus(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _doc(pid, title):
+    return {"board": "일반공지", "post_id": str(pid), "title": title, "body": "", "ocr": "", "attach": "", "images": [],
+            "attachments": [], "posted_at": "2026-09-02", "department": "", "url": ""}
+
+
+class EnglishTitles(unittest.TestCase):
+    """영어로 적힌 공지 제목을 한글 발음으로 물어도 찾아야 한다 (예: '카우 빌드업' ↔ 'KAU Build-up')."""
+
+    @classmethod
+    def setUpClass(cls):
+        from search import Searcher
+        cls.S = Searcher([_doc(1, "[교수학습센터] 2026-2학기 KAU Build-up 프로그램 참여자 모집"),
+                          _doc(2, "2026 빌드업 프로젝트 진로탐색 모둠활동 안내"),
+                          _doc(3, "러닝 크루(Learning Crew) 멤버 모집"),
+                          _doc(4, "장학금 신청 안내"), _doc(5, "수강신청 일정 안내")])
+
+    def test_hyphenated_pair(self):  # 한글 제목에도 '빌드업'이 있어도 영어 제목 Build-up 을 같이 찾는다
+        self.assertIn("build up", self.S.phonetic("빌드업 언제 모집해"))
+        ids = [h["post_id"] for h in self.S.search("카우 빌드업 언제 모집해", k=3, today=TODAY)]
+        self.assertIn("1", ids)
+
+    def test_unrelated_not_added(self):
+        self.assertEqual(self.S.phonetic("장학금 신청 방법"), "")
+
+    def test_kau_synonym(self):
+        from search import expand
+        self.assertIn("kau", expand("카우 프런티어").split())

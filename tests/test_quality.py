@@ -119,3 +119,13 @@ class EnglishTitles(unittest.TestCase):
     def test_kau_synonym(self):
         from search import expand
         self.assertIn("kau", expand("카우 프런티어").split())
+
+
+class ApplyPeriod(unittest.TestCase):
+    def test_question_period_is_not_application_period(self):  # '질의 접수' 기간(10/20~10/23)이 작품 접수 기간보다 먼저 잡히던 문제
+        import dates
+        text = ("- 참가 등록 : 2026. 10. 20.(화) 10:00 ~ 2026. 11. 20.(금) 17:00 마감\n"
+                "- 질의 접수 : 2026. 10. 20.(화) 10:00 ~ 2026. 10. 23.(금) 17:00 마감\n"
+                "- 작품 접수 : 2026. 11. 2.(월) 10:00 ~ 2026. 11. 20.(금) 17:00 마감")
+        p = dates.apply_period("아이디어 공모전 안내", text, "2026-10-20")
+        self.assertEqual((p["start"], p["end"]), (date(2026, 11, 2), date(2026, 11, 20)))

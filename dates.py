@@ -30,6 +30,7 @@ _STRONG = re.compile(r"(신청|접수|모집|응모|공모|지원|추천)\s*(기
 # 신청이 아니라 다른 일정을 말하는 줄 (이 말만 있고 신청 단서가 약하면 뺀다)
 _OTHER = re.compile(r"발표|결과|심사|면접|운영\s*기간|활동\s*기간|교육\s*기간|강의\s*기간|행사|일시|시상|워크숍|워크샵|수업|개강|종강|훈련|시험일")
 # 다른 신청(수강신청 등)을 말하는 줄: 이 공지의 주된 신청 기간이 아닐 수 있다
+_QNA = re.compile(r"질의|질문|문의\s*접수")  # '질의 접수 ~ 10/23' 같은 질문 받는 기간은 신청 기간이 아니다
 _SIDE = re.compile(r"수강\s*(지도|상담|\(장바구니\))?\s*신청|장바구니|학자금|대출")
 # 제목에 이미 마감이라고 적힌 경우
 _TITLE_CLOSED = re.compile(r"(모집|접수|신청)\s*(조기\s*)?마감|조기\s*마감|마감\s*되었|\(\s*마감\s*\)")
@@ -100,6 +101,8 @@ def apply_period(title: str, text: str, posted_at: str):
         if not _APPLY.search(line):
             continue
         if _OTHER.search(line) and not re.search(r"신청|접수|모집|응모|마감|기한", line):
+            continue
+        if _QNA.search(line) and not re.search(r"신청|모집|응모|작품|원서", line):
             continue
         ds, _ = _dates_in(line, year, posted)
         if not ds:

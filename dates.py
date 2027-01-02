@@ -30,6 +30,8 @@ _STRONG = re.compile(r"(신청|접수|모집|응모|공모|지원|추천)\s*(기
 # 신청이 아니라 다른 일정을 말하는 줄 (이 말만 있고 신청 단서가 약하면 뺀다)
 _OTHER = re.compile(r"발표|결과|심사|면접|운영\s*기간|활동\s*기간|교육\s*기간|강의\s*기간|행사|일시|시상|워크숍|워크샵|수업|개강|종강|훈련|시험일")
 # 다른 신청(수강신청 등)을 말하는 줄: 이 공지의 주된 신청 기간이 아닐 수 있다
+_QNA = re.compile(r"질의|질문|문의\s*접수")  # '질의 접수 ~ 10/23' 같은 질문 받는 기간은 신청 기간이 아니다
+_OPEN_END = re.compile(r"~\s*(?![\d(])[^\s\d~][^\d]*$")  # '4.25.(월) ~ 행사 전까지' 처럼 끝 날짜 없이 말로만 끝나는 기간
 _SIDE = re.compile(r"수강\s*(지도|상담|\(장바구니\))?\s*신청|장바구니|학자금|대출")
 # 제목에 이미 마감이라고 적힌 경우
 _TITLE_CLOSED = re.compile(r"(모집|접수|신청)\s*(조기\s*)?마감|조기\s*마감|마감\s*되었|\(\s*마감\s*\)")
@@ -96,10 +98,13 @@ def apply_period(title: str, text: str, posted_at: str):
     text = re.sub(r"\(그림\s*\d+\s*/\s*\d+\)", " ", text or "")  # 그림 글자 읽기 표시 '(그림 1/2)'는 날짜 아님
     lines = [title or ""] + text.split("\n")
     strong, weak = [], []
+    open_ended = set()  # 끝 날짜 없이 '~ 행사 전까지'로 끝나는 줄의 날짜 목록(id): 그 날짜는 시작일이지 마감일이 아니다
     for i, line in enumerate(lines[:400]):
         if not _APPLY.search(line):
             continue
         if _OTHER.search(line) and not re.search(r"신청|접수|모집|응모|마감|기한", line):
+            continue
+        if _QNA.search(line) and not re.search(r"신청|모집|응모|작품|원서", line):
             continue
         ds, _ = _dates_in(line, year, posted)
         if not ds:
@@ -115,6 +120,8 @@ def apply_period(title: str, text: str, posted_at: str):
                     break
         if posted:
             ds = [d for d in ds if posted - timedelta(days=30) <= d <= posted + timedelta(days=400)]
+        if len(ds) == 1 and _OPEN_END.search(line):
+            open_ended.add(id(ds))
         if ds:
             is_title = i == 0 and re.search(r"신청|모집|접수|마감|까지", line)
             if (is_title or _STRONG.search(line)) and not _SIDE.search(line):
@@ -137,7 +144,9 @@ def apply_period(title: str, text: str, posted_at: str):
                     pick = ds
                     res["approx"] = True
                     break
-    if pick:
+    if pick and id(pick) in open_ended:  # 마감일을 알 수 없으니 시작일만 적는다 (마감으로 오인하지 않게)
+        res["start"] = pick[0]
+    elif pick:
         res["end"] = max(pick)
         res["start"] = min(pick) if len(pick) >= 2 else None
     return res
